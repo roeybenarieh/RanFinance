@@ -1,0 +1,49 @@
+{{- if .Values.maintenance.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "portal.fullname" . }}-maintenance
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+    app.kubernetes.io/component: maintenance
+spec:
+  schedule: {{ .Values.maintenance.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            {{- include "portal.labels" . | nindent 12 }}
+            app.kubernetes.io/component: maintenance
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "portal.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          {{- include "portal.imagePullSecrets" . | nindent 10 }}
+          securityContext:
+            {{- include "portal.podSecurityContext" . | nindent 12 }}
+          containers:
+            - name: maintenance
+              image: {{ include "portal.image" (dict "root" . "image" .Values.backend.image) }}
+              imagePullPolicy: {{ .Values.images.pullPolicy }}
+              args: ["python", "-m", "portal.maintenance"]
+              env:
+                {{- include "portal.databaseEnv" . | nindent 16 }}
+              securityContext:
+                runAsUser: 10001
+                runAsGroup: 10001
+                {{- include "portal.containerSecurityContext" . | nindent 16 }}
+              resources:
+                {{- toYaml .Values.maintenance.resources | nindent 16 }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {sizeLimit: 16Mi}
+{{- end }}

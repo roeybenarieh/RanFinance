@@ -1,0 +1,184 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "portal.fullname" . }}-api
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ .Values.api.replicas }}
+  # ClamAV makes each pod large, so surge by one and never drop below the desired count.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "portal.selectorLabels" (dict "root" . "component" "api") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "portal.labels" . | nindent 8 }}
+        app.kubernetes.io/component: api
+      annotations:
+        {{- if .Values.clamav.enabled }}
+        checksum/clamav-config: {{ include (print $.Template.BasePath "/configmap-clamav.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with .Values.api.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "portal.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- include "portal.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- include "portal.podSecurityContext" . | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "portal.selectorLabels" (dict "root" . "component" "api") | nindent 14 }}
+      containers:
+        - name: api
+          image: {{ include "portal.image" (dict "root" . "image" .Values.backend.image) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          args:
+            - uvicorn
+            - portal.main:app
+            - --host=0.0.0.0
+            - --port=8000
+            - --no-server-header
+            - --proxy-headers
+            - --forwarded-allow-ips={{ include "portal.trustedProxyCidrs" . }}
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            {{- include "portal.databaseEnv" . | nindent 12 }}
+            {{- include "portal.originEnv" . | nindent 12 }}
+            - name: PORTAL_COOKIE_SECURE
+              value: {{ .Values.portal.cookieSecure | quote }}
+            - name: PORTAL_ENABLE_API_DOCS
+              value: {{ .Values.portal.enableApiDocs | quote }}
+            {{- if .Values.clamav.enabled }}
+            - name: CLAMAV_SOCKET
+              value: /run/clamav/clamd.sock
+            {{- end }}
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            {{- include "portal.containerSecurityContext" . | nindent 12 }}
+          startupProbe:
+            httpGet: {path: /api/v1/health, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /api/v1/health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /api/v1/health, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.clamav.enabled }}
+            - name: clamd-socket
+              mountPath: /run/clamav
+            {{- end }}
+        {{- if .Values.clamav.enabled }}
+        - name: clamav
+          image: {{ printf "%s:%s" .Values.clamav.image.repository .Values.clamav.image.tag }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          # The image's own start script needs root and opens a TCP port, so start the two
+          # daemons directly. freshclam keeps signatures current; clamd reloads them itself
+          # (SelfCheck). If freshclam ever stops, the liveness probe restarts the container
+          # rather than silently scanning with stale signatures.
+          command:
+            - sh
+            - -c
+            - >-
+              freshclam --checks=1 --daemon --foreground --stdout --user=clamav &
+              exec clamd --foreground --config-file=/etc/portal-clamav/clamd.conf
+          securityContext:
+            runAsUser: 100
+            runAsGroup: 101
+            allowPrivilegeEscalation: false
+            # clamd/freshclam write signatures under /var/lib/clamav and logs under /var/log/clamav.
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            exec:
+              command: [clamdscan, --config-file=/etc/portal-clamav/clamd.conf, --ping, "1"]
+            periodSeconds: 5
+            failureThreshold: {{ div (int .Values.clamav.startupTimeoutSeconds) 5 }}
+          readinessProbe:
+            exec:
+              command: [clamdscan, --config-file=/etc/portal-clamav/clamd.conf, --ping, "1"]
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - clamdscan --config-file=/etc/portal-clamav/clamd.conf --ping 1 && pgrep freshclam >/dev/null
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.clamav.resources | nindent 12 }}
+          volumeMounts:
+            - name: clamd-socket
+              mountPath: /run/clamav
+            - name: clamd-config
+              mountPath: /etc/portal-clamav
+              readOnly: true
+        {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.api.tmpSizeLimit }}
+        {{- if .Values.clamav.enabled }}
+        - name: clamd-socket
+          emptyDir: {}
+        - name: clamd-config
+          configMap:
+            name: {{ include "portal.fullname" . }}-clamav
+        {{- end }}
+      {{- with .Values.api.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.api.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.api.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "portal.fullname" . }}-api
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "portal.selectorLabels" (dict "root" . "component" "api") | nindent 4 }}
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

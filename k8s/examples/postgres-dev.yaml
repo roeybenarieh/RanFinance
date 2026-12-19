@@ -1,0 +1,52 @@
+# DEVELOPMENT / TEST ONLY. A throwaway PostgreSQL with a publicly known password and
+# NO persistent storage: all data is lost when the pod restarts. The portal stores
+# customers' financial documents in its database, so production must use a managed or
+# operator-run PostgreSQL with backups (see docs/OPERATIONS.md).
+#
+#   kubectl apply -n portal -f k8s/examples/postgres-dev.yaml
+#   kubectl -n portal create secret generic portal-secrets \
+#     --from-literal=DATABASE_URL='postgresql+psycopg://portal:dev-only-password@portal-postgres:5432/portal'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portal-postgres
+  labels: {app.kubernetes.io/name: portal-postgres}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: portal-postgres}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: portal-postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17
+          env:
+            - {name: POSTGRES_USER, value: portal}
+            - {name: POSTGRES_PASSWORD, value: dev-only-password}
+            - {name: POSTGRES_DB, value: portal}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports:
+            - {name: pg, containerPort: 5432}
+          readinessProbe:
+            exec: {command: [pg_isready, -U, portal, -d, portal]}
+            periodSeconds: 3
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal-postgres
+spec:
+  selector: {app.kubernetes.io/name: portal-postgres}
+  ports:
+    - {name: pg, port: 5432, targetPort: pg}

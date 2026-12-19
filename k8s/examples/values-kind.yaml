@@ -1,0 +1,29 @@
+# For trying the chart on a local kind/minikube cluster over plain HTTP with port-forwarding.
+# NOT for production: secure cookies are off and nothing is exposed through an ingress.
+#
+# Images are built locally and loaded into the cluster, so they are never pulled.
+portal:
+  origin: https://portal.example.test   # the Origin header your test client sends
+  cookieSecure: false
+
+secrets:
+  existingSecret: portal-secrets
+
+images:
+  pullPolicy: Never
+
+api: {replicas: 1}
+web: {replicas: 1}
+
+clamav:
+  resources:
+    requests: {cpu: 100m, memory: 1Gi}
+    limits: {memory: 2Gi}
+
+worker:
+  smtp:
+    host: smtp.invalid        # no real mail server: emails queue and retry
+    from: portal@example.test
+
+ingress:
+  enabled: false

@@ -1,0 +1,24 @@
+{{- if .Values.clamav.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "portal.fullname" . }}-clamav
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+data:
+  # Unix socket only, inside a volume that exists only in this pod. No TCP port is opened,
+  # because clamd has no authentication. Mode 666 is safe for that reason: only containers
+  # of this pod can reach the socket.
+  clamd.conf: |
+    LocalSocket /run/clamav/clamd.sock
+    LocalSocketMode 666
+    FixStaleSocket yes
+    User clamav
+    MaxFileSize 25M
+    StreamMaxLength 25M
+    MaxScanSize 100M
+    MaxThreads 4
+    ReadTimeout 60
+    CommandReadTimeout 30
+    SelfCheck 600
+{{- end }}

@@ -1,0 +1,32 @@
+# Serves the built website and the API from ONE origin, so session cookies stay
+# first-party and PORTAL_ORIGIN is simply https://portal.example.com.
+#
+# Replace portal.example.com, and the path to the built frontend (frontend/dist).
+# Caddy obtains and renews the HTTPS certificate automatically.
+
+portal.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Uploads are limited to 20 MB per file; leave headroom for the form encoding.
+	request_body {
+		max_size 25MB
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8765
+	}
+
+	handle {
+		root * /srv/portal/frontend/dist
+		try_files {path} /index.html
+		file_server
+	}
+}

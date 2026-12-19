@@ -1,0 +1,43 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "portal.fullname" . }}-test
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  {{- include "portal.imagePullSecrets" . | nindent 2 }}
+  securityContext:
+    {{- include "portal.podSecurityContext" . | nindent 4 }}
+  containers:
+    - name: check
+      image: {{ include "portal.image" (dict "root" . "image" .Values.backend.image) }}
+      imagePullPolicy: {{ .Values.images.pullPolicy }}
+      # Goes through the website service, so it proves the page, the /api proxy, and the API.
+      args:
+        - python
+        - -c
+        - |
+          import json, sys, urllib.request
+          base = "http://{{ include "portal.fullname" . }}-web"
+          page = urllib.request.urlopen(base + "/", timeout=10)
+          assert page.status == 200 and b"<div id=\"root\">" in page.read(), "website page"
+          assert "default-src" in page.headers.get("Content-Security-Policy", ""), "CSP header"
+          health = json.load(urllib.request.urlopen(base + "/api/v1/health", timeout=10))
+          assert health == {"status": "ok"}, health
+          print("portal reachable: page, security headers, and API health are all OK")
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        {{- include "portal.containerSecurityContext" . | nindent 8 }}
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: tmp
+      emptyDir: {sizeLimit: 8Mi}

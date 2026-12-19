@@ -1,0 +1,37 @@
+The customer portal is {{ if .Release.IsInstall }}installed{{ else }}upgraded{{ end }} as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+1. Wait until everything is ready:
+     kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "portal.fullname" . }}-api deploy/{{ include "portal.fullname" . }}-web
+
+2. Create the single administrator (first install only). You are prompted for the
+   password, which is never written to a file or a command line:
+     kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "portal.fullname" . }}-api -c api -- \
+       python -m portal.setup_admin --email you@example.com
+
+   If the admin forgets the password and email is unavailable:
+     kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "portal.fullname" . }}-api -c api -- \
+       python -m portal.setup_admin --reset-password
+
+3. Check the deployment end to end:
+     helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+{{- if .Values.ingress.enabled }}
+
+4. Open {{ .Values.portal.origin }}  (ingress host: {{ .Values.ingress.host }}).
+{{- else }}
+
+4. The ingress is disabled. Route {{ .Values.portal.origin }} to service
+   {{ include "portal.fullname" . }}-web (port 80); it serves the pages and proxies /api.
+{{- end }}
+{{- if not .Values.clamav.enabled }}
+
+WARNING: clamav.enabled is false. Uploads are refused (fail closed) until a scanner is configured.
+{{- end }}
+{{- if not .Values.portal.cookieSecure }}
+
+WARNING: portal.cookieSecure is false. Use this only on a plain-HTTP test cluster.
+{{- end }}
+{{- if not .Values.worker.enabled }}
+
+NOTE: worker.enabled is false. Invitation and notification emails are queued but never sent.
+{{- end }}

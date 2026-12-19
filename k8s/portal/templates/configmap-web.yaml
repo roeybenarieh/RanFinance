@@ -1,0 +1,54 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "portal.fullname" . }}-web
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+data:
+  # Same shape as deploy/Caddyfile.example. TLS ends at the ingress, so Caddy serves plain HTTP.
+  Caddyfile: |
+    {
+    	admin off
+    	auto_https off
+    	servers {
+    		trusted_proxies static {{ join " " .Values.network.trustedProxyCidrs }}
+    		client_ip_headers X-Forwarded-For
+    	}
+    }
+
+    :8080 {
+    	header {
+    		Content-Security-Policy {{ .Values.web.contentSecurityPolicy | quote }}
+    		X-Content-Type-Options "nosniff"
+    		Referrer-Policy "no-referrer"
+    		{{- if .Values.ingress.tls.enabled }}
+    		Strict-Transport-Security "max-age=31536000"
+    		{{- end }}
+    		-Server
+    	}
+
+    	request_body {
+    		max_size {{ .Values.web.maxRequestBody }}
+    	}
+
+    	handle /healthz {
+    		respond "ok" 200
+    	}
+
+    	handle /api/* {
+    		reverse_proxy {{ include "portal.fullname" . }}-api:8000 {
+    			# Only the address resolved above is forwarded, never a client-supplied chain.
+    			header_up X-Forwarded-For {client_ip}
+    		}
+    	}
+
+    	handle {
+    		root * /srv/portal
+    		@hashed path /assets/*
+    		header @hashed Cache-Control "public, max-age=31536000, immutable"
+    		@page not path /assets/*
+    		header @page Cache-Control "no-cache"
+    		try_files {path} /index.html
+    		file_server
+    	}
+    }

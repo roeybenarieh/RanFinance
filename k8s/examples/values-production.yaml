@@ -1,0 +1,47 @@
+# Starting point for a production install. Copy it, replace every value marked CHANGE,
+# and keep your copy out of version control if it contains anything sensitive (it should
+# not: passwords live in the Secret, never here).
+#
+#   helm install portal ./k8s/portal -n portal --create-namespace -f my-values.yaml
+
+portal:
+  origin: https://portal.example.com          # CHANGE: exact public origin, https, no trailing slash
+
+secrets:
+  existingSecret: portal-secrets              # CHANGE if you named it differently (see k8s/README.md)
+
+backend:
+  image:
+    repository: registry.example.com/portal/backend   # CHANGE
+    tag: "0.1.0"
+web:
+  image:
+    repository: registry.example.com/portal/web       # CHANGE
+    tag: "0.1.0"
+
+images:
+  pullSecrets: []        # e.g. [{name: registry-credentials}] for a private registry
+
+worker:
+  smtp:
+    host: smtp.example.com                    # CHANGE
+    port: 587
+    from: portal@example.com                  # CHANGE
+
+ingress:
+  className: nginx                            # CHANGE to your ingress class
+  host: portal.example.com                    # CHANGE
+  tls:
+    enabled: true
+    secretName: portal-tls                    # CHANGE: e.g. issued by cert-manager
+
+# Cover your ingress controller pods and nothing clients can reach directly.
+network:
+  trustedProxyCidrs:
+    - 10.0.0.0/8
+
+# Enable if your CNI enforces NetworkPolicy and the label matches your controller namespace.
+networkPolicy:
+  enabled: true
+  ingressControllerNamespaceLabels:
+    kubernetes.io/metadata.name: ingress-nginx

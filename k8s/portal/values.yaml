@@ -1,0 +1,145 @@
+# Default values for the portal chart. See ../README.md for the full install guide.
+#
+# Required before installing:
+#   portal.origin        the public https origin, e.g. https://portal.example.com
+#   secrets.existingSecret  a Secret you created holding DATABASE_URL (see ../README.md)
+#   ingress.host         the public host name (when ingress.enabled)
+#   worker.smtp.host / worker.smtp.from   (when worker.enabled)
+
+nameOverride: ""
+fullnameOverride: ""
+
+portal:
+  # The exact public origin of the website. The API rejects state-changing requests from
+  # any other origin, and emailed links are built from it.
+  origin: ""
+  # Keep true. Set false ONLY for a plain-HTTP test cluster; it makes session cookies
+  # travel unencrypted.
+  cookieSecure: true
+  # Interactive API docs (/docs). Off in production.
+  enableApiDocs: false
+
+secrets:
+  # Name of an existing Secret in the release namespace. Keys:
+  #   DATABASE_URL   (required)  postgresql+psycopg://user:password@host:5432/dbname
+  #   SMTP_USERNAME  (optional)
+  #   SMTP_PASSWORD  (optional)
+  # Secrets are deliberately not accepted as chart values: Helm stores values in the
+  # release history inside the cluster.
+  existingSecret: ""
+
+images:
+  pullPolicy: IfNotPresent
+  pullSecrets: []   # e.g. [{name: registry-credentials}]
+
+backend:
+  image:
+    repository: portal-backend
+    tag: ""         # defaults to the chart appVersion
+
+web:
+  image:
+    repository: portal-web
+    tag: ""         # defaults to the chart appVersion
+  replicas: 2
+  resources:
+    requests: {cpu: 25m, memory: 32Mi}
+    limits: {memory: 128Mi}
+  # Content-Security-Policy sent with the website. Tighten, never loosen.
+  contentSecurityPolicy: "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'"
+  # Largest request body the website will forward (uploads are limited to 20 MB each).
+  maxRequestBody: 25MB
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+api:
+  replicas: 2
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {memory: 512Mi}
+  # Scratch space for upload buffering. Uploads are capped at 20 MB each.
+  tmpSizeLimit: 512Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+# ClamAV runs as a sidecar in each API pod and is reached only over a Unix socket that
+# lives in a volume private to the pod; no network port is opened. Uploads are refused
+# (fail closed) when the scanner is not running.
+clamav:
+  enabled: true
+  image:
+    repository: clamav/clamav
+    tag: "1.4"
+  # clamd keeps the signature database in memory: expect roughly 1 GiB per API pod.
+  resources:
+    requests: {cpu: 100m, memory: 1280Mi}
+    limits: {memory: 2Gi}
+  # Signatures are baked into the image and refreshed by freshclam, which needs outbound
+  # access to database.clamav.net. A new pod starts scanning immediately with the baked-in set.
+  startupTimeoutSeconds: 600
+
+worker:
+  enabled: true
+  replicas: 1
+  smtp:
+    host: ""        # required when the worker is enabled
+    port: 587
+    from: ""        # required when the worker is enabled, e.g. portal@example.com
+  resources:
+    requests: {cpu: 25m, memory: 96Mi}
+    limits: {memory: 256Mi}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+migration:
+  # Runs `alembic upgrade head` before every install and upgrade. Migrations must stay
+  # backward compatible with the previous version, because old pods keep serving
+  # while the new ones roll out.
+  enabled: true
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+
+maintenance:
+  enabled: true
+  schedule: "17 3 * * *"   # daily; see docs/OPERATIONS.md for what it removes
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {memory: 192Mi}
+
+# Addresses allowed to tell the website and API a visitor's real address (X-Forwarded-For).
+# These must cover your ingress controller pods (the default private ranges cover most
+# clusters) and must NOT include anything that clients can reach directly.
+network:
+  trustedProxyCidrs:
+    - 10.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+
+ingress:
+  enabled: true
+  className: ""
+  host: ""          # required when enabled
+  # The 25m limit matches the 20 MB upload cap; the NGINX ingress default of 1m would
+  # break uploads. Replace with your controller's equivalent if you do not use ingress-nginx.
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 25m
+  tls:
+    enabled: true
+    secretName: ""  # e.g. created by cert-manager; leave empty to use the controller default
+
+podDisruptionBudget:
+  enabled: true
+
+# Restrict traffic between pods. Requires a CNI that enforces NetworkPolicy.
+# - API accepts connections only from the website pods
+# - website accepts connections only from the namespace labelled below
+networkPolicy:
+  enabled: false
+  ingressControllerNamespaceLabels:
+    kubernetes.io/metadata.name: ingress-nginx

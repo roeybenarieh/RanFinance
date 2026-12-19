@@ -1,0 +1,44 @@
+{{- if .Values.networkPolicy.enabled }}
+# The API accepts connections only from the website pods (and the helm test pod).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "portal.fullname" . }}-api
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "portal.selectorLabels" (dict "root" . "component" "api") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "portal.selectorLabels" (dict "root" . "component" "web") | nindent 14 }}
+      ports:
+        - port: 8000
+---
+# The website accepts connections only from the ingress controller's namespace (and the helm test pod).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "portal.fullname" . }}-web
+  labels:
+    {{- include "portal.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "portal.selectorLabels" (dict "root" . "component" "web") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.ingressControllerNamespaceLabels | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "portal.selectorLabels" (dict "root" . "component" "test") | nindent 14 }}
+      ports:
+        - port: 8080
+{{- end }}

@@ -1,0 +1,23 @@
+{{/* Renders nothing; exists to stop a bad install early with a clear message. */}}
+{{- $origin := required "portal.origin is required, e.g. https://portal.example.com" .Values.portal.origin -}}
+{{- if not (regexMatch "^https?://[^/?#]+$" $origin) -}}
+{{- fail (printf "portal.origin must be a bare origin such as https://portal.example.com (no path or trailing slash), got %q" $origin) -}}
+{{- end -}}
+{{- if and .Values.portal.cookieSecure (not (hasPrefix "https://" $origin)) -}}
+{{- fail "portal.origin must start with https:// while portal.cookieSecure is true (secure cookies are never sent over plain HTTP)" -}}
+{{- end -}}
+{{- $_ := include "portal.secretName" . -}}
+{{- if and .Values.ingress.enabled (not .Values.ingress.host) -}}
+{{- fail "ingress.host is required when ingress.enabled is true" -}}
+{{- end -}}
+{{- if .Values.worker.enabled -}}
+{{- if not (hasPrefix "https://" $origin) -}}
+{{- fail "worker.enabled requires an https:// portal.origin because emailed links must be secure; disable the worker for a plain-HTTP test cluster" -}}
+{{- end -}}
+{{- if not .Values.worker.smtp.host -}}
+{{- fail "worker.smtp.host is required when worker.enabled is true" -}}
+{{- end -}}
+{{- if not .Values.worker.smtp.from -}}
+{{- fail "worker.smtp.from is required when worker.enabled is true" -}}
+{{- end -}}
+{{- end -}}
