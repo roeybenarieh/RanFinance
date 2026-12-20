@@ -1,0 +1,51 @@
+# Restricted test instance only. Real customers need SMTP and verified off-server
+# backups first; see infrastructure/finance/README.md.
+fullnameOverride: finance
+
+portal:
+  origin: https://finance.roeybenarieh.top
+  cookieSecure: true
+  enableApiDocs: false
+
+secrets:
+  existingSecret: finance-secrets
+
+backend:
+  image:
+    repository: ghcr.io/roeybenarieh/ranfinance-backend
+    tag: "sha-3c54605@sha256:846d7430115e00b626f15dd53496f2b8e20b3a163c66c9cf87a1a21ad68c08a7"
+
+web:
+  image:
+    repository: ghcr.io/roeybenarieh/ranfinance-web
+    tag: "sha-3c54605@sha256:a8dc89d794c7df4604e1ad10944b0f03163f78887fa418ccf55e2ef12543b847"
+  replicas: 1
+
+api:
+  replicas: 1
+
+clamav:
+  enabled: true
+  image:
+    repository: clamav/clamav
+    tag: "1.4.7@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b"
+
+network:
+  trustedProxyCidrs:
+    - 10.42.0.0/16
+
+ingress:
+  className: traefik
+  host: finance.roeybenarieh.top
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: null
+    # No Authentik forward-auth: customers outside protected-services must reach the
+    # portal, which has its own login. The rate limit still applies at the web entrypoint.
+    traefik.ingress.kubernetes.io/router.middlewares: finance-finance-headers@kubernetescrd
+  # TLS terminates at Cloudflare; the tunnel-to-Traefik hop is HTTP.
+  tls:
+    enabled: false
+
+# The finance-infra chart defines narrower ingress and egress policies.
+networkPolicy:
+  enabled: false

@@ -1,0 +1,8 @@
+# Email delivery through Resend. Credentials (SMTP_USERNAME and SMTP_PASSWORD)
+# live only in the finance/finance-secrets Secret, never in values.
+worker:
+  enabled: true
+  smtp:
+    host: smtp.resend.com
+    port: 587
+    from: noreply@notify.roeybenarieh.top

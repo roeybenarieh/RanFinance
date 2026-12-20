@@ -1,0 +1,98 @@
+# PostgreSQL for the restricted test instance. The application role is a
+# non-superuser; the bootstrap user is only used by the database container.
+controllers:
+  main:
+    strategy: Recreate
+    containers:
+      main:
+        image:
+          repository: postgres
+          tag: 17.12-alpine3.25@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_DB: finance
+          POSTGRES_USER: postgres
+          PGDATA: /var/lib/postgresql/data/pgdata17
+          POSTGRES_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: finance-secrets
+                key: POSTGRES_PASSWORD
+          FINANCE_DB_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: finance-secrets
+                key: FINANCE_DB_PASSWORD
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: [sh, -c, "pg_isready -h 127.0.0.1 -U postgres -d finance"]
+              periodSeconds: 5
+              failureThreshold: 120
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: [sh, -c, "pg_isready -h 127.0.0.1 -U postgres -d finance"]
+              periodSeconds: 5
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: [sh, -c, "pg_isready -h 127.0.0.1 -U postgres -d finance"]
+              periodSeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        resources:
+          requests: {cpu: 50m, memory: 128Mi}
+          limits: {memory: 512Mi}
+
+defaultPodOptions:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    seccompProfile:
+      type: RuntimeDefault
+
+service:
+  main:
+    controller: main
+    ports:
+      http:
+        port: 5432
+
+persistence:
+  data:
+    type: persistentVolumeClaim
+    accessMode: ReadWriteOnce
+    storageClass: local-path
+    size: 10Gi
+    retain: true
+    globalMounts:
+      - path: /var/lib/postgresql/data
+  init:
+    type: configMap
+    name: finance-postgres-init
+    globalMounts:
+      - path: /docker-entrypoint-initdb.d
+        readOnly: true
+  run:
+    type: emptyDir
+    sizeLimit: 16Mi
+    globalMounts:
+      - path: /var/run/postgresql
+  tmp:
+    type: emptyDir
+    sizeLimit: 256Mi
+    globalMounts:
+      - path: /tmp
