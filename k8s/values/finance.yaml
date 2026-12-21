@@ -10,6 +10,10 @@ portal:
 secrets:
   existingSecret: finance-secrets
 
+images:
+  pullSecrets:
+    - name: ghcr-pull
+
 backend:
   image:
     repository: ghcr.io/roeybenarieh/ranfinance-backend
