@@ -1,0 +1,108 @@
+# Local development only. See README.md before using with real data.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: portal
+      POSTGRES_PASSWORD: dev-only-password
+      POSTGRES_DB: portal
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U portal -d portal"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    image: ranfinance-backend:local
+    command: ["alembic", "upgrade", "head"]
+    environment: &backend-env
+      DATABASE_URL: postgresql+psycopg://portal:dev-only-password@db:5432/portal
+      PORTAL_ORIGIN: ${PORTAL_ORIGIN:-http://localhost:8080}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  socket-init:
+    image: clamav/clamav:1.4
+    user: "0:0"
+    entrypoint: ["sh", "-c"]
+    command: ["chmod 777 /run/clamav"]
+    volumes:
+      - clamav-socket:/run/clamav
+    restart: "no"
+
+  clamav:
+    image: clamav/clamav:1.4
+    user: "100:101"
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        freshclam --checks=1 --daemon --foreground --stdout --user=clamav &
+        exec clamd --foreground --config-file=/etc/portal-clamav/clamd.conf
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - clamav-socket:/run/clamav
+      - ./deploy/clamd-compose.conf:/etc/portal-clamav/clamd.conf:ro
+    depends_on:
+      socket-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --config-file=/etc/portal-clamav/clamd.conf --ping 1 && pgrep freshclam >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 10m
+    restart: unless-stopped
+
+  api:
+    image: ranfinance-backend:local
+    command: ["uvicorn", "portal.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+    environment:
+      <<: *backend-env
+      PORTAL_COOKIE_SECURE: "false"
+      CLAMAV_SOCKET: /run/clamav/clamd.sock
+    volumes:
+      - clamav-socket:/run/clamav
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      clamav:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./deploy/Caddyfile.compose:/etc/caddy/Caddyfile:ro
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  # Opt in only after configuring HTTPS and an SMTP relay; see README.md.
+  worker:
+    profiles: ["email"]
+    image: ranfinance-backend:local
+    command: ["python", "-m", "portal.notifications.worker"]
+    environment:
+      <<: *backend-env
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  clamav-socket:
