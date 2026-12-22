@@ -19,6 +19,29 @@ SMTP account, ingress controller, and TLS certificates are prerequisites.
 
 ## 1. Build and publish the images
 
+### Project releases
+
+The project has one release version for both images. After committing the release
+changes, push a Git tag such as `v0.1.1`. The `Build release images` GitHub Actions
+workflow tests the backend and frontend, then builds and publishes:
+
+- `ghcr.io/roeybenarieh/ranfinance-backend:v0.1.1`
+- `ghcr.io/roeybenarieh/ranfinance-web:v0.1.1`
+
+Release tags must use the `vMAJOR.MINOR.PATCH` format. The workflow uses the
+repository's `GITHUB_TOKEN`; the repository must have write access to both GHCR
+packages. If publishing fails, make sure both packages are linked to the repository
+or grant it access in the packages' Actions settings.
+
+Publishing does **not** deploy. Wait for both image pushes to succeed, then update
+the backend and web image references in [`values/finance.yaml`](values/finance.yaml)
+to the same version and their respective digests, commit that change, and run the
+`Deploy` workflow manually. The workflow checks that the pinned images exist before
+updating the deploy branch. If a release run publishes only one image before failing,
+fix the failure and rerun it before deploying.
+
+### Manual image builds
+
 ```bash
 docker build -t registry.example.com/portal/backend:0.1.0 backend/
 docker build -t registry.example.com/portal/web:0.1.0     frontend/

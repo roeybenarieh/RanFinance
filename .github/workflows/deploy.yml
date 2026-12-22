@@ -1,10 +1,7 @@
-# A deploy is the decision to publish the k8s files. Push a tag (v1.2.0) or run this workflow by hand.
+# Deployments are manual and use the image references committed in the k8s files.
 name: Deploy
 
 on:
-  push:
-    tags:
-      - "v*.*.*"
   workflow_dispatch:
 
 permissions:

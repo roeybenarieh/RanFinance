@@ -271,7 +271,7 @@ describe("customer documents", () => {
     fireEvent.click(screen.getByRole("button", { name: "Submit documents" }));
     expect(await screen.findByText(/Your documents were submitted/)).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Replace statement.pdf"), {
+    fireEvent.change(await screen.findByLabelText("Replace statement.pdf"), {
       target: { files: [new File(["%PDF-1.4"], "statement-v2.pdf", { type: "application/pdf" })] },
     });
     expect(await screen.findByText("Not yet submitted")).toBeTruthy();
