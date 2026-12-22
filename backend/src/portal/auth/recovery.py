@@ -126,9 +126,11 @@ def request_password_reset(body: ResetRequest, request: Request) -> dict:
             None
             if admin
             else db.scalar(
-                select(CustomerAccount).where(
+                select(CustomerAccount)
+                .where(
                     CustomerAccount.email == email, CustomerAccount.status == "ACTIVE"
                 )
+                .with_for_update()
             )
         )
         if admin:
@@ -145,6 +147,20 @@ def confirm_password_reset(body: ResetConfirm, request: Request) -> dict:
     rate_limit(request)
     encoded = password_hash.hash(body.password)
     with customer_service(request).db_factory.begin() as db:
+        # Identify the account without locking the token so deletion uses the same
+        # account-before-token lock order.
+        owner = db.execute(
+            select(SecurityToken.account_role, SecurityToken.account_id).where(
+                SecurityToken.token_digest == _digest(body.token)
+            )
+        ).first()
+        customer = None
+        if owner is not None and owner.account_role == "CUSTOMER":
+            customer = db.scalar(
+                select(CustomerAccount)
+                .where(CustomerAccount.id == UUID(owner.account_id))
+                .with_for_update()
+            )
         token = token_or_conflict(db, body.token, "PASSWORD_RESET")
         if token.account_role == "ADMIN" and token.account_id == "1":
             account = db.scalar(
@@ -158,16 +174,11 @@ def confirm_password_reset(body: ResetConfirm, request: Request) -> dict:
             db.execute(delete(AdminSession).where(AdminSession.admin_id == 1))
         elif token.account_role == "CUSTOMER":
             account_id = UUID(token.account_id)
-            account = db.scalar(
-                select(CustomerAccount)
-                .where(CustomerAccount.id == account_id)
-                .with_for_update()
-            )
-            if account is None or account.status != "ACTIVE":
+            if customer is None or customer.status != "ACTIVE":
                 raise PortalError(
                     409, "INVALID_TOKEN", "The link is invalid or expired."
                 )
-            account.password_hash = encoded
+            customer.password_hash = encoded
             db.execute(
                 delete(CustomerSession).where(CustomerSession.customer_id == account_id)
             )

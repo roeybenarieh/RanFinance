@@ -72,10 +72,11 @@ On NixOS, if the native regex library cannot find `libstdc++.so.6`, set
   files, every download authorised and audited). Database backups therefore contain
   financial documents: encrypt backups, restrict access, and test restores.
 - **Retention is not automatic for business records.** Documents, submissions, task
-  tables, the audit trail, and idempotency records stay until you delete them. Decide
-  how long you must (and may) keep customer financial documents under the rules that
-  apply to you, then add a deletion procedure and tell customers. Replaced files are
-  hidden from the admin but remain in the database until you purge them.
+  tables, the audit trail, and idempotency records stay until deleted. Decide how long
+  you must (and may) keep customer financial documents under the rules that apply to
+  you, then document the deletion procedure and tell customers. Replaced files are
+  hidden from the admin but remain in the database until the customer is deleted or
+  they are purged separately.
 - **Automatic cleanup** (`portal.maintenance`) removes: expired sessions; used, expired,
   or revoked invitations and security links after 30 days; finished emails after 90 days;
   login-throttling counters after one day.
@@ -83,8 +84,13 @@ On NixOS, if the native regex library cannot find `libstdc++.so.6`, set
   rehearse a restore before go-live. Restoring a backup also restores old sessions
   until they expire; end all sessions after a restore by running
   `DELETE FROM admin_sessions; DELETE FROM customer_sessions;`.
-- **Removing a customer** is not yet a supported operation. Do it as a reviewed, manual
-  database procedure so related documents, tasks, and audit records are handled on purpose.
+- **Removing a customer** through the admin API removes their account, sessions,
+  invitations, task table, document requests and all file versions, submissions,
+  reset tokens, customer-scoped idempotency records, and outbox records from the live
+  database. Audit events remain. A standalone file deletion removes only that submitted
+  version, not older hidden versions or a pending replacement. Neither operation
+  securely erases backups or retracts emails already sent or in progress. A restore
+  may reintroduce deleted data, so account for deletions in your restore procedure.
 
 ## What to monitor
 
@@ -156,6 +162,6 @@ Issue a new one.
 
 - Single administrator and single task table per customer, by design.
 - Customer email addresses cannot be changed after creation.
-- Customers cannot be deleted or disabled from the website.
+- Customers cannot be deleted or disabled from the website; deletion is available via the admin API.
 - Uploaded documents live in the database; very large volumes call for object storage.
 - There is no screen for the audit trail or the email outbox; use the queries above.

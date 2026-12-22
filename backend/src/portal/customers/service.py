@@ -9,21 +9,34 @@ from hike.persistence.providers.sqlalchemy import (
     SQLAlchemyDBContext,
     SQLAlchemyRepository,
 )
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from portal import audit
-from portal.auth.models import AdminAccount
+from portal.auth.models import AdminAccount, SecurityToken
 from portal.auth.service import _digest, normalize_email, password_hash
 from portal.customers.models import CustomerAccount, Invitation
 from portal.domain.customer import Customer, CustomerEmail, CustomerName
 from portal.errors import PortalError
 from portal.infrastructure.customer_store import customer_mapper
 from portal.notifications.models import OutboxMessage
+from portal.workflows.models import Document, DocumentRequest, IdempotencyRecord
 
 INVITATION_LIFETIME = timedelta(days=2)
 CustomerModel = customer_mapper.get_model(Customer)
+
+
+def lock_customer(db, customer_id: UUID) -> CustomerAccount:
+    """Serialize customer-scoped writes with customer deletion."""
+    account = db.scalar(
+        select(CustomerAccount)
+        .where(CustomerAccount.id == customer_id)
+        .with_for_update()
+    )
+    if account is None:
+        raise PortalError(404, "NOT_FOUND", "Customer not found.")
+    return account
 
 
 def _customer_json(account: CustomerAccount, customer) -> dict:
@@ -143,6 +156,45 @@ class Customers:
                 raise PortalError(404, "NOT_FOUND", "Customer not found.")
             return _customer_json(*row)
 
+    def delete(self, actor_id: str, customer_id: UUID) -> None:
+        with self.db_factory.begin() as db:
+            lock_customer(db, customer_id)
+            # Submissions restrict deletion while their documents still exist.
+            db.execute(
+                delete(Document).where(
+                    Document.request_id.in_(
+                        select(DocumentRequest.id).where(
+                            DocumentRequest.customer_id == customer_id
+                        )
+                    )
+                )
+            )
+            db.execute(
+                delete(SecurityToken).where(
+                    SecurityToken.account_role == "CUSTOMER",
+                    SecurityToken.account_id == str(customer_id),
+                )
+            )
+            db.execute(
+                delete(OutboxMessage).where(
+                    OutboxMessage.subject_id == str(customer_id)
+                )
+            )
+            operations = [
+                f"{operation}:{customer_id}"
+                for operation in ("submit", "publish", "task-notify", "document-notify")
+            ]
+            db.execute(
+                delete(IdempotencyRecord).where(
+                    (IdempotencyRecord.actor_id == f"CUSTOMER:{customer_id}")
+                    | IdempotencyRecord.operation.in_(operations)
+                )
+            )
+            db.execute(delete(CustomerModel).where(CustomerModel.id == customer_id))
+            audit.record(
+                db, "ADMIN", actor_id, "customer.deleted", "customer", customer_id
+            )
+
     def rename(self, actor_id: str, customer_id: UUID, name: str) -> dict:
         try:
             new_name = CustomerName(name)
@@ -231,6 +283,19 @@ class Customers:
         digest = _digest(token)
         encoded_password = password_hash.hash(password)
         with self.db_factory.begin() as db:
+            # Lock the account before the invitation, as customer deletion does.
+            customer_id = db.scalar(
+                select(Invitation.customer_id).where(Invitation.token_digest == digest)
+            )
+            if customer_id is None:
+                raise PortalError(
+                    409, "INVALID_INVITATION", "The invitation is invalid or expired."
+                )
+            account = db.scalar(
+                select(CustomerAccount)
+                .where(CustomerAccount.id == customer_id)
+                .with_for_update()
+            )
             invitation = db.scalar(
                 select(Invitation)
                 .where(Invitation.token_digest == digest)
@@ -246,11 +311,6 @@ class Customers:
                 raise PortalError(
                     409, "INVALID_INVITATION", "The invitation is invalid or expired."
                 )
-            account = db.scalar(
-                select(CustomerAccount)
-                .where(CustomerAccount.id == invitation.customer_id)
-                .with_for_update()
-            )
             if account is None or account.status != "INVITED":
                 raise PortalError(
                     409, "INVALID_INVITATION", "The invitation is invalid or expired."

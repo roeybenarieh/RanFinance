@@ -876,6 +876,50 @@
       }
     },
     "/api/v1/customers/{customer_id}": {
+      "delete": {
+        "description": "Permanently remove a customer and their related live data (admin only).",
+        "operationId": "delete_customer_api_v1_customers__customer_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "customer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Customer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Customer Api V1 Customers  Customer Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Customer",
+        "tags": [
+          "customers"
+        ]
+      },
       "get": {
         "operationId": "get_customer_api_v1_customers__customer_id__get",
         "parameters": [
@@ -1414,6 +1458,7 @@
     },
     "/api/v1/customers/{customer_id}/documents/{document_id}": {
       "delete": {
+        "description": "Admins remove current submitted files; customers remove their pending uploads.",
         "operationId": "remove_pending_document_api_v1_customers__customer_id__documents__document_id__delete",
         "parameters": [
           {
@@ -1461,7 +1506,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Remove Pending Document",
+        "summary": "Remove a document",
         "tags": [
           "documents"
         ]

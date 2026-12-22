@@ -16,9 +16,10 @@ from portal.customers.routes import (
     require_admin,
     require_customer_access,
 )
+from portal.customers.service import lock_customer
 from portal.errors import PortalError
 from portal.notifications.models import OutboxMessage
-from portal.workflows.idempotency import claim
+from portal.workflows.idempotency import claim, validate_key
 from portal.workflows.models import Task, TaskTable
 
 router = APIRouter(prefix="/api/v1/customers/{customer_id}/task-table", tags=["tasks"])
@@ -73,6 +74,7 @@ def task_json(task: Task) -> dict:
 def table_or_404(db, customer_id: UUID, lock: bool = False) -> TaskTable:
     query = select(TaskTable).where(TaskTable.customer_id == customer_id)
     if lock:
+        lock_customer(db, customer_id)
         query = query.with_for_update()
     table = db.scalar(query)
     if table is None:
@@ -86,8 +88,7 @@ def create_table(customer_id: UUID, request: Request) -> dict:
     factory = customer_service(request).db_factory
     try:
         with factory.begin() as db:
-            if db.get(CustomerAccount, customer_id) is None:
-                raise PortalError(404, "NOT_FOUND", "Customer not found.")
+            lock_customer(db, customer_id)
             table = TaskTable(customer_id=customer_id, status="DRAFT")
             db.add(table)
             db.flush()
@@ -212,13 +213,14 @@ def publish(
     idempotency_key: str | None = Header(default=None),
 ) -> dict:
     user = require_admin(request)
+    validate_key(idempotency_key)
     with customer_service(request).db_factory.begin() as db:
+        table = table_or_404(db, customer_id, lock=True)
         record, replay = claim(
             db, f"{user.role}:{user.id}", f"publish:{customer_id}", idempotency_key, {}
         )
         if replay is not None:
             return replay
-        table = table_or_404(db, customer_id, lock=True)
         if table.status != "DRAFT":
             raise PortalError(409, "INVALID_STATE", "The table is already published.")
         if not db.scalar(
@@ -250,7 +252,9 @@ def notify(
     idempotency_key: str | None = Header(default=None),
 ) -> dict:
     user = require_admin(request)
+    validate_key(idempotency_key)
     with customer_service(request).db_factory.begin() as db:
+        table = table_or_404(db, customer_id, lock=True)
         record, replay = claim(
             db,
             f"{user.role}:{user.id}",
@@ -260,7 +264,6 @@ def notify(
         )
         if replay is not None:
             return replay
-        table = table_or_404(db, customer_id, lock=True)
         if table.status != "PUBLISHED":
             raise PortalError(409, "INVALID_STATE", "The table is not published.")
         account = db.get(CustomerAccount, customer_id)

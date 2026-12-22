@@ -84,6 +84,7 @@ single-use link.
 | `GET` | `/customers` | Admin | List customers |
 | `GET` | `/customers/{customerId}` | Admin or owner | View customer details |
 | `PATCH` | `/customers/{customerId}` | Admin | Edit customer details |
+| `DELETE` | `/customers/{customerId}` | Admin | Permanently remove a customer and their related live data |
 | `POST` | `/customers/{customerId}/invitations` | Admin | Reissue an invitation |
 
 Create input: `{"name":"Jane Smith","email":"jane@example.com"}`. The server
@@ -105,6 +106,7 @@ must be defined before supporting customer email edits.
 | `PATCH` | `/customers/{customerId}/document-requests/{requestId}` | Admin | Edit a request |
 | `POST` | `/customers/{customerId}/document-requests/{requestId}/documents` | Owner | Upload an additional or replacement file |
 | `GET` | `/customers/{customerId}/documents/{documentId}/download` | Admin or owner | Download an authorized file |
+| `DELETE` | `/customers/{customerId}/documents/{documentId}` | Admin or owner | Admin removes a current submitted file; owner removes a pending upload |
 | `POST` | `/customers/{customerId}/document-submissions` | Owner | Submit pending document changes |
 | `GET` | `/customers/{customerId}/document-submissions` | Admin or owner | View submission history |
 | `POST` | `/customers/{customerId}/document-requests/notifications` | Admin | Notify the customer about new requests |
@@ -127,6 +129,8 @@ identify an existing file it replaces.
   A pending replacement must not make the previous submitted file unavailable
   until the replacement is successfully submitted. Previous versions must not
   be exposed through older download URLs.
+- When the admin deletes a submitted file, any pending replacement remains as an
+  independent pending upload. Older versions remain hidden and are not restored.
 - The admin can add document requests later. After adding a request, the
   website asks whether to notify the customer. The website invokes the explicit
   notification endpoint only when the admin agrees.
@@ -222,11 +226,13 @@ The implementation follows this design. These points were settled while building
 - **Cross-site protection.** Every `POST`, `PUT`, `PATCH`, and `DELETE` must carry an
   `Origin` header equal to the configured portal origin, otherwise `403 INVALID_ORIGIN`.
   Sessions are `HttpOnly`, `Secure`, `SameSite=Lax` cookies backed by server-side records.
-- **Additional endpoints.** `GET /auth/session` (current user or `null`, used by the
-  website at startup) and `DELETE /customers/{customerId}/documents/{documentId}`
-  (a customer removes a file they uploaded but have not submitted yet).
+- **Additional endpoint.** `GET /auth/session` returns the current user or `null`
+  and is used by the website at startup.
 - **Customers.** `PATCH` changes the name only; the email address cannot be changed.
-  Customers cannot be deleted or disabled through the API.
+  Admin deletion removes the customer, account access, task table, document requests,
+  all uploaded versions, submissions, invitations, reset tokens, customer-scoped
+  idempotency records, and outbox records from the live database. The audit trail is
+  retained. Customers cannot be disabled through the API.
 - **Uploads.** `multipart/form-data` with `file` and optional `replacesDocumentId`.
   Only PDF, XLSX, CSV, and DOCX are accepted, up to 20,000,000 bytes, and the content
   must match the format (signature checks; office files are inspected for unsafe
@@ -244,7 +250,7 @@ The implementation follows this design. These points were settled while building
   scoped to the signed-in user and operation (including the customer). The same key
   and request replays the first response without queuing another email; the same
   key on a different operation or customer is a different intent. Records are kept
-  indefinitely.
+  indefinitely unless their customer is deleted.
 - **Notifications.** Customer emails after document requests and task-table edits are
   queued only when the website calls the matching `.../notifications` endpoint, which
   it does when the admin agrees in the popup. Emails are written to an outbox in the
@@ -261,6 +267,6 @@ The implementation follows this design. These points were settled while building
 - **Throttling.** Sign-in, invitation acceptance, password reset, and admin email
   endpoints share a limit of 10 attempts per 15 minutes per client address
   (`429 RATE_LIMITED`), stored in the database so it holds across processes.
-- **Audit trail.** Sign-ins, customer creation and activation, document requests,
-  uploads, submissions, downloads, task changes, publication, notifications, and
-  account recovery are recorded in `audit_events`, in the same transaction as the action.
+- **Audit trail.** Sign-ins, customer creation, activation and deletion, document requests,
+  uploads, removals, submissions, downloads, task changes, publication, notifications,
+  and account recovery are recorded in `audit_events`, in the same transaction as the action.

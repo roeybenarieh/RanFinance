@@ -81,6 +81,14 @@ def get_customer(customer_id: UUID, request: Request) -> dict:
     return customer_service(request).get(customer_id)
 
 
+@router.delete("/customers/{customer_id}")
+def delete_customer(customer_id: UUID, request: Request) -> dict:
+    """Permanently remove a customer and their related live data (admin only)."""
+    user = require_admin(request)
+    customer_service(request).delete(user.id, customer_id)
+    return {"message": "Customer removed."}
+
+
 @router.patch("/customers/{customer_id}")
 def update_customer(customer_id: UUID, body: CustomerUpdate, request: Request) -> dict:
     user = require_admin(request)

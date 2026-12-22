@@ -12,11 +12,15 @@ from portal.errors import PortalError
 from portal.workflows.models import IdempotencyRecord
 
 
-def claim(db: Session, actor_id: str, operation: str, key: str | None, payload: dict):
+def validate_key(key: str | None) -> None:
     if not key or len(key) > 128:
         raise PortalError(
             422, "IDEMPOTENCY_KEY_REQUIRED", "Provide an idempotency key."
         )
+
+
+def claim(db: Session, actor_id: str, operation: str, key: str | None, payload: dict):
+    validate_key(key)
     fingerprint = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()

@@ -112,7 +112,9 @@ class AdminAuth:
                 None
                 if admin
                 else db.scalar(
-                    select(CustomerAccount).where(CustomerAccount.email == normalized)
+                    select(CustomerAccount)
+                    .where(CustomerAccount.email == normalized)
+                    .with_for_update()
                 )
             )
             stored_hash = (

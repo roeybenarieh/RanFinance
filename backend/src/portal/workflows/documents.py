@@ -7,21 +7,21 @@ from uuid import UUID
 
 from fastapi import APIRouter, File, Form, Header, Query, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import defer
 
 from portal import audit
 from portal.auth.models import AdminAccount
-from portal.customers.models import CustomerAccount
 from portal.customers.routes import (
     customer_service,
     require_admin,
     require_customer_access,
 )
+from portal.customers.service import lock_customer
 from portal.errors import PortalError
 from portal.notifications.models import OutboxMessage
 from portal.workflows.file_validation import MAX_FILE_BYTES, validate_file
-from portal.workflows.idempotency import claim
+from portal.workflows.idempotency import claim, validate_key
 from portal.workflows.models import Document, DocumentRequest, DocumentSubmission
 
 router = APIRouter(prefix="/api/v1/customers/{customer_id}", tags=["documents"])
@@ -77,17 +77,6 @@ def document_json(item: Document) -> dict:
         "submissionState": "SUBMITTED" if item.submission_id else "UNSUBMITTED",
         "replacesDocumentId": str(item.replaces_id) if item.replaces_id else None,
     }
-
-
-def lock_customer(db, customer_id: UUID) -> CustomerAccount:
-    customer = db.scalar(
-        select(CustomerAccount)
-        .where(CustomerAccount.id == customer_id)
-        .with_for_update()
-    )
-    if customer is None:
-        raise PortalError(404, "NOT_FOUND", "Customer not found.")
-    return customer
 
 
 def request_or_404(db, customer_id: UUID, request_id: UUID) -> DocumentRequest:
@@ -275,32 +264,63 @@ def upload_document(
         return document_json(document)
 
 
-@router.delete("/documents/{document_id}")
+@router.delete("/documents/{document_id}", summary="Remove a document")
 def remove_pending_document(
     customer_id: UUID, document_id: UUID, request: Request
 ) -> dict:
+    """Admins remove current submitted files; customers remove their pending uploads."""
     user = require_customer_access(request, customer_id)
-    if user.role != "CUSTOMER":
-        raise PortalError(403, "FORBIDDEN", "This action is not permitted.")
     with customer_service(request).db_factory.begin() as db:
         lock_customer(db, customer_id)
-        document = db.scalar(
+        query = (
             select(Document)
             .join(DocumentRequest)
             .where(
                 Document.id == document_id,
                 DocumentRequest.customer_id == customer_id,
-                Document.submission_id.is_(None),
             )
             .with_for_update()
         )
+        if user.role == "ADMIN":
+            query = query.where(
+                Document.submission_id.is_not(None), Document.is_current.is_(True)
+            )
+        else:
+            query = query.where(Document.submission_id.is_(None))
+        document = db.scalar(query)
         if document is None:
-            raise PortalError(404, "NOT_FOUND", "Pending document not found.")
+            message = (
+                "Document not found."
+                if user.role == "ADMIN"
+                else "Pending document not found."
+            )
+            raise PortalError(404, "NOT_FOUND", message)
+        if user.role == "ADMIN":
+            # A pending replacement remains an independent upload.
+            db.execute(
+                update(Document)
+                .where(
+                    Document.request_id == document.request_id,
+                    Document.replaces_id == document.id,
+                )
+                .values(replaces_id=None)
+            )
         db.delete(document)
         audit.record(
-            db, "CUSTOMER", user.id, "document.pending_removed", "document", document_id
+            db,
+            user.role,
+            user.id,
+            "document.deleted" if user.role == "ADMIN" else "document.pending_removed",
+            "document",
+            document_id,
         )
-        return {"message": "Pending document removed."}
+        return {
+            "message": (
+                "Document removed."
+                if user.role == "ADMIN"
+                else "Pending document removed."
+            )
+        }
 
 
 @router.get("/documents/{document_id}/download")
@@ -343,13 +363,14 @@ def submit_documents(
     user = require_customer_access(request, customer_id)
     if user.role != "CUSTOMER":
         raise PortalError(403, "FORBIDDEN", "Only the customer may submit documents.")
+    validate_key(idempotency_key)
     with customer_service(request).db_factory.begin() as db:
+        lock_customer(db, customer_id)
         record, replay = claim(
             db, f"{user.role}:{user.id}", f"submit:{customer_id}", idempotency_key, {}
         )
         if replay is not None:
             return replay
-        lock_customer(db, customer_id)
         requests = db.scalars(
             select(DocumentRequest).where(DocumentRequest.customer_id == customer_id)
         ).all()
@@ -449,7 +470,9 @@ def notify_requests(
     idempotency_key: str | None = Header(default=None),
 ) -> dict:
     user = require_admin(request)
+    validate_key(idempotency_key)
     with customer_service(request).db_factory.begin() as db:
+        account = lock_customer(db, customer_id)
         record, replay = claim(
             db,
             f"{user.role}:{user.id}",
@@ -459,7 +482,6 @@ def notify_requests(
         )
         if replay is not None:
             return replay
-        account = lock_customer(db, customer_id)
         if not db.scalar(
             select(func.count())
             .select_from(DocumentRequest)
