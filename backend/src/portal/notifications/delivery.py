@@ -6,6 +6,7 @@ import smtplib
 import ssl
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from email.headerregistry import Address
 from email.message import EmailMessage
 from uuid import UUID
 
@@ -21,20 +22,20 @@ MAX_ATTEMPTS = 8
 
 EMAIL_TEXT = {
     "CUSTOMER_DOCUMENTS_REQUESTED": (
-        "New documents requested",
-        "Your administrator has requested documents. Sign in to view the request.",
+        "בקשה למסמכים חדשים",
+        "מנהל המערכת ביקש מסמכים. יש להיכנס לפורטל כדי לצפות בבקשה.",
     ),
     "ADMIN_DOCUMENTS_SUBMITTED": (
-        "Customer documents submitted",
-        "A customer has submitted documents. Sign in to review them.",
+        "לקוח הגיש מסמכים",
+        "לקוח הגיש מסמכים. יש להיכנס לפורטל כדי לעיין בהם.",
     ),
     "CUSTOMER_TASK_TABLE_PUBLISHED": (
-        "Your task table is ready",
-        "Your administrator has published your task table. Sign in to view it.",
+        "טבלת המשימות שלך מוכנה",
+        "מנהל המערכת פרסם את טבלת המשימות שלך. יש להיכנס לפורטל כדי לצפות בה.",
     ),
     "CUSTOMER_TASKS_UPDATED": (
-        "Your task table has changed",
-        "Your administrator has updated your task table. Sign in to view it.",
+        "טבלת המשימות שלך עודכנה",
+        "מנהל המערכת עדכן את טבלת המשימות שלך. יש להיכנס לפורטל כדי לצפות בה.",
     ),
 }
 
@@ -44,24 +45,28 @@ def make_message(
 ) -> EmailMessage:
     message = EmailMessage()
     message["From"] = sender_address
+    sender = message["From"].addresses[0]
+    message.replace_header(
+        "From", Address("Ran Finance", username=sender.username, domain=sender.domain)
+    )
     message["To"] = item.recipient
     if item.event_type == "CUSTOMER_INVITED":
-        message["Subject"] = "Your customer portal invitation"
+        message["Subject"] = "הזמנה לפורטל הלקוחות"
         link = f"{portal_origin}/#invite={item.payload['token']}"
-        text = f"Your administrator invited you to the customer portal.\n\nCreate your password: {link}"
+        text = f"מנהל המערכת הזמין אותך לפורטל הלקוחות.\n\nליצירת סיסמה:\n{link}"
     elif item.event_type in {"PASSWORD_RESET", "ADMIN_EMAIL_CHANGE"}:
         is_reset = item.event_type == "PASSWORD_RESET"
         message["Subject"] = (
-            "Reset your password" if is_reset else "Verify your new email"
+            "איפוס הסיסמה שלך" if is_reset else "אימות כתובת האימייל החדשה שלך"
         )
         fragment = "reset" if is_reset else "verifyEmail"
         link = f"{portal_origin}/#{fragment}={item.payload['token']}"
-        text = f"Open this link to continue: {link}"
+        text = f"יש לפתוח את הקישור הבא כדי להמשיך:\n{link}"
     else:
         subject, text = EMAIL_TEXT[item.event_type]
         message["Subject"] = subject
-        text = f"{text}\n\nOpen the portal: {portal_origin}/"
-    message.set_content(text)
+        text = f"{text}\n\nלכניסה לפורטל:\n{portal_origin}/"
+    message.set_content(text, cte="quoted-printable")
     return message
 
 
