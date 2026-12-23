@@ -5,9 +5,13 @@ A website where one admin and the customers they manage exchange documents and t
 ## Run locally with Docker Compose
 
 ```bash
-docker compose up --build -d
-docker compose exec api python -m portal.setup_admin --email you@example.com
+just run
 ```
+
+On a new database, this creates the admin account using the development credentials
+in `justfile`. If an admin already exists, its credentials are left unchanged.
+The password is stored in plain text in the recipe; do not reuse it or use it for
+anything other than disposable local development.
 
 Open http://localhost:8080. Initial startup can take several minutes while ClamAV loads
 its signatures; it needs roughly 1 GiB of memory. PostgreSQL data persists in the
