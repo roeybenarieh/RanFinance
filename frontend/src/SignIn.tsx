@@ -27,7 +27,7 @@ export default function SignIn({ notice, onSignedIn }: SignInProps) {
     } catch (failure) {
       setError(
         failure instanceof ApiError && failure.status === 401
-          ? "Invalid email or password."
+          ? "כתובת האימייל או הסיסמה שגויות."
           : messageFor(failure),
       );
     } finally {
@@ -52,18 +52,21 @@ export default function SignIn({ notice, onSignedIn }: SignInProps) {
   if (forgot) {
     return (
       <section className="panel narrow" aria-labelledby="reset-heading">
-        <h2 id="reset-heading">Reset your password</h2>
+        <p className="form-kicker">נחזור יחד לחשבון</p>
+        <h2 id="reset-heading">איפוס סיסמה</h2>
         {resetSent ? (
           <p role="status">
-            If an account exists for that email, a reset link has been sent. The link expires
-            in one hour.
+            אם קיים חשבון המשויך לכתובת הזו, נשלח אליה קישור לאיפוס הסיסמה.
+            הקישור תקף לשעה.
           </p>
         ) : (
           <form onSubmit={(event) => void requestReset(event)}>
-            <label htmlFor="reset-email">Email</label>
+            <p className="form-description">נשלח לך קישור לבחירת סיסמה חדשה.</p>
+            <label htmlFor="reset-email">כתובת אימייל</label>
             <input
               id="reset-email"
               type="email"
+              dir="ltr"
               autoComplete="username"
               required
               maxLength={254}
@@ -71,7 +74,7 @@ export default function SignIn({ notice, onSignedIn }: SignInProps) {
               onChange={(event) => setEmail(event.target.value)}
             />
             <button type="submit" className="primary" disabled={busy}>
-              {busy ? "Sending…" : "Send reset link"}
+              {busy ? "שולחים…" : "שליחת קישור לאיפוס"}
             </button>
           </form>
         )}
@@ -81,7 +84,7 @@ export default function SignIn({ notice, onSignedIn }: SignInProps) {
           </p>
         )}
         <button type="button" className="link" onClick={() => setForgot(false)}>
-          Back to sign in
+          חזרה לכניסה
         </button>
       </section>
     );
@@ -89,23 +92,27 @@ export default function SignIn({ notice, onSignedIn }: SignInProps) {
 
   return (
     <section className="panel narrow" aria-labelledby="signin-heading">
-      <h2 id="signin-heading">Sign in</h2>
+      <p className="form-kicker">נעים שחזרת</p>
+      <h2 id="signin-heading">כניסה לחשבון</h2>
+      <p className="form-description">המרחב האישי שלך מחכה לך כאן.</p>
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={(event) => void signIn(event)}>
-        <label htmlFor="email">Email</label>
+        <label htmlFor="email">כתובת אימייל</label>
         <input
           id="email"
           type="email"
+          dir="ltr"
           autoComplete="username"
           required
           maxLength={254}
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
-        <label htmlFor="password">Password</label>
+        <label htmlFor="password">סיסמה</label>
         <input
           id="password"
           type="password"
+          dir="ltr"
           autoComplete="current-password"
           required
           maxLength={256}
@@ -113,7 +120,7 @@ export default function SignIn({ notice, onSignedIn }: SignInProps) {
           onChange={(event) => setPassword(event.target.value)}
         />
         <button type="submit" className="primary" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
+          {busy ? "נכנסים…" : "כניסה לחשבון"}
         </button>
       </form>
       {error && (
@@ -122,7 +129,7 @@ export default function SignIn({ notice, onSignedIn }: SignInProps) {
         </p>
       )}
       <button type="button" className="link" onClick={() => setForgot(true)}>
-        Forgot your password?
+        שכחת סיסמה?
       </button>
     </section>
   );

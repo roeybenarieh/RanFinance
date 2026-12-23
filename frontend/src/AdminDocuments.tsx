@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { api, messageFor } from "./api";
 import NotifyPrompt from "./NotifyPrompt";
@@ -39,17 +39,19 @@ function RequestEditor({
 
   return (
     <form className="inline-form" onSubmit={(event) => void save(event)}>
-      <label htmlFor={`edit-name-${request.id}`}>Name</label>
+      <label htmlFor={`edit-name-${request.id}`}>שם המסמך</label>
       <input
         id={`edit-name-${request.id}`}
+        dir="auto"
         required
         maxLength={200}
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
-      <label htmlFor={`edit-instructions-${request.id}`}>Instructions</label>
+      <label htmlFor={`edit-instructions-${request.id}`}>הנחיות</label>
       <textarea
         id={`edit-instructions-${request.id}`}
+        dir="auto"
         maxLength={10000}
         value={instructions}
         onChange={(event) => setInstructions(event.target.value)}
@@ -60,14 +62,14 @@ function RequestEditor({
           checked={required}
           onChange={(event) => setRequired(event.target.checked)}
         />
-        Required
+        מסמך חובה
       </label>
       <div className="actions">
         <button type="submit" className="primary small">
-          Save request
+          שמירת הבקשה
         </button>
         <button type="button" className="secondary small" onClick={onDone}>
-          Cancel
+          ביטול
         </button>
       </div>
       {error && (
@@ -95,6 +97,7 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [askNotify, setAskNotify] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
 
   async function addRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,34 +124,40 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
 
   return (
     <section className="panel" aria-labelledby="documents-heading">
-      <h2 id="documents-heading">Requested documents</h2>
-      {requests.loading && !requests.data && <p role="status">Loading documents…</p>}
+      <div className="section-heading">
+        <div>
+          <h2 id="documents-heading">מסמכים שהתבקשו</h2>
+          <p>בקשות, הנחיות וקבצים שהוגשו.</p>
+        </div>
+      </div>
+      {requests.loading && !requests.data && <p role="status">טוענים מסמכים…</p>}
       {requests.error ? (
         <p className="error" role="alert">
           {messageFor(requests.error)}
         </p>
       ) : null}
-      {requests.data && items.length === 0 && <p>No documents have been requested yet.</p>}
+      {requests.data && items.length === 0 && <p className="empty-state">עדיין לא התבקשו מסמכים.</p>}
       <ul className="plain-list">
         {items.map((request) => (
           <li key={request.id} className="item">
             <div className="heading-row">
-              <h3>{request.name}</h3>
-              <span className="badge">{request.isRequired ? "Required" : "Optional"}</span>
+              <h3><bdi>{request.name}</bdi></h3>
+              <span className="badge">{request.isRequired ? "חובה" : "רשות"}</span>
             </div>
-            {request.instructions && <p>{request.instructions}</p>}
+            {request.instructions && <p dir="auto">{request.instructions}</p>}
             {request.documents.length === 0 ? (
-              <p className="muted">Nothing submitted yet.</p>
+              <p className="muted">עדיין לא הוגשו קבצים.</p>
             ) : (
-              <ul className="plain-list">
+              <ul className="plain-list document-files">
                 {request.documents.map((file) => (
-                  <li key={file.id}>
+                  <li key={file.id} className="document-file">
                     <a href={`/api/v1/customers/${customerId}/documents/${file.id}/download`}>
-                      {file.fileName}
+                      <bdi>{file.fileName}</bdi>
                     </a>{" "}
                     <span className="muted">
-                      ({Math.max(1, Math.round(file.sizeBytes / 1000))} KB, uploaded{" "}
-                      {new Date(file.uploadedAt).toLocaleDateString()})
+                      <bdi dir="ltr">{Math.max(1, Math.round(file.sizeBytes / 1000))} KB</bdi>
+                      {" · "}הועלה בתאריך{" "}
+                      <bdi dir="ltr">{new Date(file.uploadedAt).toLocaleDateString("he-IL")}</bdi>
                     </span>
                   </li>
                 ))}
@@ -168,9 +177,9 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
                 type="button"
                 className="secondary small"
                 onClick={() => setEditing(request.id)}
-                aria-label={`Edit ${request.name}`}
+                aria-label={`עריכת ${request.name}`}
               >
-                Edit
+                עריכה
               </button>
             )}
           </li>
@@ -178,35 +187,43 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
       </ul>
 
       <form className="inline-form" onSubmit={(event) => void addRequest(event)}>
-        <h3>Request a document</h3>
-        <label htmlFor="request-name">Document name</label>
-        <input
-          id="request-name"
-          required
-          maxLength={200}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <label htmlFor="request-instructions">Instructions (optional)</label>
-        <textarea
-          id="request-instructions"
-          maxLength={10000}
-          value={instructions}
-          onChange={(event) => setInstructions(event.target.value)}
-        />
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={required}
-            onChange={(event) => setRequired(event.target.checked)}
-          />
-          Required
-        </label>
-        <button type="submit" className="secondary" disabled={busy}>
-          Add request
+        <h3>בקשת מסמך</h3>
+        <div className="form-grid form-grid-documents">
+          <div>
+            <label htmlFor="request-name">שם המסמך</label>
+            <input
+              id="request-name"
+              dir="auto"
+              required
+              maxLength={200}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={required}
+                onChange={(event) => setRequired(event.target.checked)}
+              />
+              מסמך חובה
+            </label>
+          </div>
+          <div>
+            <label htmlFor="request-instructions">הנחיות (לא חובה)</label>
+            <textarea
+              id="request-instructions"
+              dir="auto"
+              maxLength={10000}
+              value={instructions}
+              onChange={(event) => setInstructions(event.target.value)}
+            />
+          </div>
+        </div>
+        <button ref={addButton} type="submit" className="secondary" disabled={busy}>
+          הוספת בקשה
         </button>
       </form>
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -216,10 +233,11 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
         <NotifyPrompt
           customerName={customerName}
           path={`/customers/${customerId}/document-requests/notifications`}
-          subject="The document request was added."
+          subject="הבקשה למסמך נוספה."
+          onReturnFocus={() => addButton.current?.focus()}
           onClose={(sent) => {
             setAskNotify(false);
-            if (sent) setNotice("Email queued.");
+            if (sent) setNotice("ההודעה נוספה לתור השליחה.");
           }}
         />
       )}

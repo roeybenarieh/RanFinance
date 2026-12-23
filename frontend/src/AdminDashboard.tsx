@@ -6,16 +6,25 @@ import { api, messageFor } from "./api";
 import type { Customer, Page } from "./types";
 import { useLoad } from "./useLoad";
 
+function accountLabel(customer: Customer) {
+  if (customer.accountStatus === "INVITED") return "ההזמנה ממתינה";
+  if (customer.accountStatus === "DISABLED") return "החשבון מושבת";
+  return "החשבון פעיל";
+}
+
 function CustomerDetail({ customer, onBack }: { customer: Customer; onBack: () => void }) {
   return (
     <div>
       <button type="button" className="link" onClick={onBack}>
-        ← All customers
+        → לכל הלקוחות
       </button>
-      <h2 className="page-title">{customer.name}</h2>
-      <p className="muted">
-        {customer.email} · {customer.accountStatus === "INVITED" ? "Invitation pending" : "Active"}
-      </p>
+      <div className="page-intro customer-intro">
+        <p className="page-eyebrow">תיק לקוח</p>
+        <h2 className="page-title"><bdi>{customer.name}</bdi></h2>
+        <p>
+          <bdi dir="ltr">{customer.email}</bdi> · {accountLabel(customer)}
+        </p>
+      </div>
       <AdminDocuments customerId={customer.id} customerName={customer.name} />
       <AdminTasks customerId={customer.id} customerName={customer.name} />
     </div>
@@ -33,16 +42,16 @@ export default function AdminDashboard() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ message: string; email: string } | null>(null);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
-    setNotice("");
+    setNotice(null);
     try {
       await api("/customers", { method: "POST", json: { name, email } });
-      setNotice(`Invitation queued for ${email}.`);
+      setNotice({ message: "ההזמנה נוספה לתור השליחה עבור", email });
       setName("");
       setEmail("");
       customers.reload();
@@ -55,10 +64,10 @@ export default function AdminDashboard() {
 
   async function reinvite(customer: Customer) {
     setError("");
-    setNotice("");
+    setNotice(null);
     try {
       await api(`/customers/${customer.id}/invitations`, { method: "POST" });
-      setNotice(`A new invitation was queued for ${customer.email}.`);
+      setNotice({ message: "הזמנה חדשה נוספה לתור השליחה עבור", email: customer.email });
     } catch (failure) {
       setError(messageFor(failure));
     }
@@ -72,123 +81,143 @@ export default function AdminDashboard() {
 
   return (
     <div>
-      <section className="panel" aria-labelledby="customers-heading">
-        <h2 id="customers-heading">Customers</h2>
-        {customers.loading && !customers.data && <p role="status">Loading customers…</p>}
-        {customers.error ? (
-          <p className="error" role="alert">
-            {messageFor(customers.error)}
-          </p>
-        ) : null}
-        {customers.data && rows.length === 0 && (
-          <p>No customers yet. Add your first customer below.</p>
-        )}
-        {rows.length > 0 && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Email</th>
-                  <th scope="col">Account</th>
-                  <th scope="col">
-                    <span className="visually-hidden">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((customer) => (
-                  <tr key={customer.id}>
-                    <td data-label="Name">{customer.name}</td>
-                    <td data-label="Email">{customer.email}</td>
-                    <td data-label="Account">
-                      {customer.accountStatus === "INVITED" ? "Invitation pending" : "Active"}
-                    </td>
-                    <td data-label="Actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="primary small"
-                          onClick={() => setSelected(customer)}
-                          aria-label={`Manage ${customer.name}`}
-                        >
-                          Manage
-                        </button>
-                        {customer.accountStatus === "INVITED" && (
+      <div className="page-intro">
+        <p className="page-eyebrow">מרחב הניהול</p>
+        <h2 className="page-title">הלקוחות שלך</h2>
+        <p>כל הלקוחות, המסמכים והמשימות במקום אחד.</p>
+      </div>
+      {notice && (
+        <p className="notice" role="status">
+          {notice.message} <bdi dir="ltr">{notice.email}</bdi>.
+        </p>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="admin-dashboard-grid">
+        <section className="panel" aria-labelledby="customers-heading">
+          <div className="section-heading">
+            <div>
+              <h3 id="customers-heading">רשימת לקוחות</h3>
+              <p>בחירת לקוח תפתח את התיק האישי שלו.</p>
+            </div>
+          </div>
+          {customers.loading && !customers.data && <p role="status">טוענים לקוחות…</p>}
+          {customers.error ? (
+            <p className="error" role="alert">
+              {messageFor(customers.error)}
+            </p>
+          ) : null}
+          {customers.data && rows.length === 0 && (
+            <p className="empty-state">עדיין אין לקוחות. אפשר להוסיף את הלקוח הראשון כאן.</p>
+          )}
+          {rows.length > 0 && (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">שם</th>
+                    <th scope="col">אימייל</th>
+                    <th scope="col">סטטוס החשבון</th>
+                    <th scope="col">
+                      <span className="visually-hidden">פעולות</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((customer) => (
+                    <tr key={customer.id}>
+                      <td data-label="שם"><bdi>{customer.name}</bdi></td>
+                      <td data-label="אימייל"><bdi dir="ltr">{customer.email}</bdi></td>
+                      <td data-label="סטטוס החשבון">
+                        <span className={`badge ${customer.accountStatus === "ACTIVE" ? "badge-ok" : ""}`}>
+                          {accountLabel(customer)}
+                        </span>
+                      </td>
+                      <td data-label="פעולות">
+                        <div className="row-actions">
                           <button
                             type="button"
-                            className="secondary small"
-                            onClick={() => void reinvite(customer)}
-                            aria-label={`Resend invitation to ${customer.name}`}
+                            className="primary small"
+                            onClick={() => setSelected(customer)}
+                            aria-label={`ניהול ${customer.name}`}
                           >
-                            Resend invitation
+                            ניהול
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {lastPage > 1 && (
-          <div className="actions">
-            <button
-              type="button"
-              className="secondary small"
-              disabled={page <= 1}
-              onClick={() => setPage(page - 1)}
-            >
-              Previous
-            </button>
-            <span>
-              Page {page} of {lastPage}
-            </span>
-            <button
-              type="button"
-              className="secondary small"
-              disabled={page >= lastPage}
-              onClick={() => setPage(page + 1)}
-            >
-              Next
-            </button>
-          </div>
-        )}
-      </section>
+                          {customer.accountStatus === "INVITED" && (
+                            <button
+                              type="button"
+                              className="secondary small"
+                              onClick={() => void reinvite(customer)}
+                              aria-label={`שליחת הזמנה נוספת אל ${customer.name}`}
+                            >
+                              שליחת הזמנה נוספת
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {lastPage > 1 && (
+            <div className="actions">
+              <button
+                type="button"
+                className="secondary small"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                הקודם
+              </button>
+              <span>
+                עמוד {page} מתוך {lastPage}
+              </span>
+              <button
+                type="button"
+                className="secondary small"
+                disabled={page >= lastPage}
+                onClick={() => setPage(page + 1)}
+              >
+                הבא
+              </button>
+            </div>
+          )}
+        </section>
 
-      <section className="panel" aria-labelledby="new-customer-heading">
-        <h2 id="new-customer-heading">Add a customer</h2>
-        <p>The customer receives an email invitation to create a password.</p>
-        <form onSubmit={(event) => void create(event)}>
-          <label htmlFor="customer-name">Name</label>
-          <input
-            id="customer-name"
-            required
-            maxLength={200}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <label htmlFor="customer-email">Email</label>
-          <input
-            id="customer-email"
-            type="email"
-            required
-            maxLength={254}
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-          <button type="submit" className="primary" disabled={busy}>
-            {busy ? "Adding…" : "Add customer"}
-          </button>
-        </form>
-        {notice && <p role="status">{notice}</p>}
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        )}
-      </section>
+        <section className="panel" aria-labelledby="new-customer-heading">
+          <h3 id="new-customer-heading">הוספת לקוח</h3>
+          <p>נשלח הזמנה באימייל ליצירת סיסמה וכניסה למרחב האישי.</p>
+          <form onSubmit={(event) => void create(event)}>
+            <label htmlFor="customer-name">שם הלקוח או הלקוחה</label>
+            <input
+              id="customer-name"
+              dir="auto"
+              required
+              maxLength={200}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <label htmlFor="customer-email">כתובת אימייל</label>
+            <input
+              id="customer-email"
+              type="email"
+              dir="ltr"
+              required
+              maxLength={254}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            <button type="submit" className="primary" disabled={busy}>
+              {busy ? "מוסיפים…" : "הוספת לקוח"}
+            </button>
+          </form>
+        </section>
+      </div>
     </div>
   );
 }

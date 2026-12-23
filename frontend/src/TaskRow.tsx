@@ -56,33 +56,35 @@ export default function TaskRow({ customerId, task, role, onSaved, onDeleted }: 
 
   return (
     <tr>
-      <td data-label="Name">
+      <td data-label="שם המשימה">
         {isAdmin ? (
           <input
-            aria-label={`Name for ${task.name}`}
+            aria-label={`שם המשימה: ${task.name}`}
+            dir="auto"
             value={name}
             maxLength={200}
             onChange={(event) => setName(event.target.value)}
           />
         ) : (
-          task.name
+          <bdi>{task.name}</bdi>
         )}
       </td>
-      <td data-label="Schedule">
+      <td data-label="תזמון">
         {isAdmin ? (
           <input
-            aria-label={`Schedule for ${task.name}`}
+            aria-label={`תזמון המשימה: ${task.name}`}
+            dir="auto"
             value={schedule}
             maxLength={1000}
             onChange={(event) => setSchedule(event.target.value)}
           />
         ) : (
-          task.schedule || "—"
+          <bdi>{task.schedule || "—"}</bdi>
         )}
       </td>
-      <td data-label="Status">
+      <td data-label="סטטוס">
         <select
-          aria-label={`Status for ${task.name}`}
+          aria-label={`סטטוס המשימה: ${task.name}`}
           value={status}
           onChange={(event) => setStatus(event.target.value as TaskStatus)}
         >
@@ -93,20 +95,21 @@ export default function TaskRow({ customerId, task, role, onSaved, onDeleted }: 
           ))}
         </select>
       </td>
-      <td data-label="Actions taken">
+      <td data-label="פעולות שבוצעו">
         {status === "DONE" ? (
           <textarea
-            aria-label={`Actions taken for ${task.name}`}
+            aria-label={`פעולות שבוצעו במשימה: ${task.name}`}
+            dir="auto"
             value={actions}
             maxLength={10000}
             rows={2}
             onChange={(event) => setActions(event.target.value)}
           />
         ) : (
-          <span className="muted">Available when done</span>
+          <span className="muted">אפשר להוסיף לאחר השלמת המשימה</span>
         )}
       </td>
-      <td data-label="Save">
+      <td data-label="פעולות">
         <div className="row-actions">
           <button
             type="button"
@@ -114,7 +117,7 @@ export default function TaskRow({ customerId, task, role, onSaved, onDeleted }: 
             disabled={!dirty || busy}
             onClick={() => void save()}
           >
-            Save
+            שמירה
           </button>
           {isAdmin && (
             <button
@@ -122,9 +125,9 @@ export default function TaskRow({ customerId, task, role, onSaved, onDeleted }: 
               className="danger small"
               disabled={busy}
               onClick={() => void remove()}
-              aria-label={`Remove ${task.name}`}
+              aria-label={`הסרת ${task.name}`}
             >
-              Remove
+              הסרה
             </button>
           )}
         </div>

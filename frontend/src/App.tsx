@@ -86,31 +86,31 @@ export default function App() {
   if (link?.kind === "invite") {
     content = (
       <PasswordForm
-        heading="Welcome"
-        intro="Choose a password to activate your account."
+        heading="נעים להכיר"
+        intro="כדי להפעיל את החשבון, יש לבחור סיסמה."
         endpoint="/auth/invitations/accept"
         token={link.token}
-        submitLabel="Activate account"
+        submitLabel="הפעלת החשבון"
         onDone={finishLink}
       />
     );
   } else if (link?.kind === "reset") {
     content = (
       <PasswordForm
-        heading="Choose a new password"
-        intro="This link works once and expires an hour after it was sent."
+        heading="בחירת סיסמה חדשה"
+        intro="אפשר להשתמש בקישור פעם אחת, והוא תקף לשעה מרגע שליחתו."
         endpoint="/auth/password-resets/confirm"
         token={link.token}
-        submitLabel="Update password"
+        submitLabel="עדכון הסיסמה"
         onDone={finishLink}
       />
     );
   } else if (session.state === "loading") {
-    content = <p role="status">Loading…</p>;
+    content = <p role="status">טוענים את המרחב האישי…</p>;
   } else if (session.state === "error") {
     content = (
       <p className="error" role="alert">
-        The portal is unavailable right now. Please try again later.
+        המרחב האישי אינו זמין כרגע. כדאי לנסות שוב בעוד כמה דקות.
       </p>
     );
   } else if (!user) {
@@ -119,7 +119,7 @@ export default function App() {
         notice={
           notice ||
           (link?.kind === "verifyEmail"
-            ? "Sign in as the administrator to confirm your new email."
+            ? "יש להיכנס כמנהל או מנהלת כדי לאשר את כתובת האימייל החדשה."
             : undefined)
         }
         onSignedIn={(signedIn) => {
@@ -132,7 +132,7 @@ export default function App() {
     content = (
       <VerifyEmail
         token={link.token}
-        onConfirmed={() => finishLink("Your email was updated. Sign in with the new address.")}
+        onConfirmed={() => finishLink("כתובת האימייל עודכנה. אפשר להיכנס עם הכתובת החדשה.")}
       />
     );
   } else if (user.role === "ADMIN") {
@@ -140,7 +140,11 @@ export default function App() {
   } else {
     content = (
       <div>
-        <h2 className="page-title">Welcome</h2>
+        <div className="page-intro">
+          <p className="page-eyebrow">המרחב האישי שלך</p>
+          <h2 className="page-title">טוב לראות אותך כאן</h2>
+          <p>כל המסמכים והמשימות שלך, במקום אחד.</p>
+        </div>
         <CustomerDocuments customerId={user.id} />
         <CustomerTasks customerId={user.id} />
       </div>
@@ -150,33 +154,62 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <h1>Customer portal</h1>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
+          <div>
+            <h1 lang="en" dir="ltr">YourFinTec</h1>
+            <p>המרחב האישי שלך</p>
+          </div>
+        </div>
         {user && (
-          <nav aria-label="Account">
-            <span className="muted">{user.email}</span>
+          <nav aria-label="החשבון שלי">
+            <bdi className="account-email" dir="ltr">{user.email}</bdi>
             {user.role === "ADMIN" && (
               <button
                 type="button"
                 className="secondary small"
                 onClick={() => setShowSettings(!showSettings)}
               >
-                {showSettings ? "Customers" : "Account email"}
+                {showSettings ? "כל הלקוחות" : "הגדרות חשבון"}
               </button>
             )}
             <button type="button" className="secondary small" onClick={() => void signOut()}>
-              Sign out
+              יציאה
             </button>
           </nav>
         )}
       </header>
-      <main>
+      <main className={user ? "main-content" : "main-content guest-content"}>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        {content}
+        {user ? (
+          content
+        ) : (
+          <div className="guest-layout">
+            <div className="welcome-panel">
+              <span className="welcome-rule" aria-hidden="true" />
+              <p className="welcome-label">טוב שיש מקום שמרכז הכול</p>
+              <h2>הכסף שלך.<br />הדרך שלך.<br /><span>הליווי שלנו.</span></h2>
+              <p className="welcome-description">
+                המסמכים, המשימות והצעדים הבאים שלך נפגשים כאן, במרחב אחד פשוט ונוח.
+              </p>
+              <div className="welcome-topics" aria-hidden="true">
+                <span>מסמכים</span>
+                <span>משימות</span>
+                <span>ליווי אישי</span>
+              </div>
+            </div>
+            <div className="guest-form">{content}</div>
+          </div>
+        )}
       </main>
+      <footer className="site-footer">
+        <span>הכסף שלך. הדרך שלך. הליווי שלנו.</span>
+        <span lang="en" dir="ltr">YourFinTec</span>
+      </footer>
     </div>
   );
 }

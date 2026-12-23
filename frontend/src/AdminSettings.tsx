@@ -26,10 +26,13 @@ export function VerifyEmail({ token, onConfirmed }: VerifyEmailProps) {
 
   return (
     <section className="panel narrow" aria-labelledby="verify-heading">
-      <h2 id="verify-heading">Confirm your new email</h2>
-      <p>Confirming changes your sign-in and notification address. You will sign in again.</p>
+      <p className="form-kicker">כמעט סיימנו</p>
+      <h2 id="verify-heading">אישור כתובת אימייל חדשה</h2>
+      <p className="form-description">
+        לאחר האישור, כתובת הכניסה וההתראות תשתנה ויהיה צורך להיכנס שוב.
+      </p>
       <button type="button" className="primary" disabled={busy} onClick={() => void confirm()}>
-        {busy ? "Confirming…" : "Confirm new email"}
+        {busy ? "מאשרים…" : "אישור הכתובת החדשה"}
       </button>
       {error && (
         <p className="error" role="alert">
@@ -58,7 +61,7 @@ export default function AdminSettings() {
         method: "PATCH",
         json: { notificationEmail: email, currentPassword: password },
       });
-      setMessage("Check the new address for a confirmation link. Nothing changes until you confirm.");
+      setMessage("קישור לאישור נוסף לתור השליחה לכתובת החדשה. הכתובת תשתנה רק לאחר האישור.");
       setPassword("");
     } catch (failure) {
       setError(messageFor(failure));
@@ -69,26 +72,36 @@ export default function AdminSettings() {
 
   return (
     <section className="panel" aria-labelledby="settings-heading">
-      <h2 id="settings-heading">Account email</h2>
+      <h2 id="settings-heading">הגדרות חשבון</h2>
       <p>
-        This address is used to sign in, reset your password, and receive notices when
-        customers submit documents.
+        הכתובת משמשת לכניסה, לאיפוס סיסמה ולקבלת עדכונים על מסמכים שהוגשו.
       </p>
-      <p className="strong">{settings.data?.notificationEmail ?? "Loading…"}</p>
+      {settings.loading && !settings.data && <p role="status">טוענים…</p>}
+      {settings.error ? (
+        <div>
+          <p className="error" role="alert">{messageFor(settings.error)}</p>
+          <button type="button" className="secondary small" onClick={settings.reload}>
+            ניסיון חוזר
+          </button>
+        </div>
+      ) : null}
+      {settings.data && <p className="strong"><bdi dir="ltr">{settings.data.notificationEmail}</bdi></p>}
       <form onSubmit={(event) => void submit(event)}>
-        <label htmlFor="new-email">New email</label>
+        <label htmlFor="new-email">כתובת אימייל חדשה</label>
         <input
           id="new-email"
           type="email"
+          dir="ltr"
           required
           maxLength={254}
           value={email}
           onChange={(event) => setEmail(event.target.value)}
         />
-        <label htmlFor="current-password">Current password</label>
+        <label htmlFor="current-password">הסיסמה הנוכחית</label>
         <input
           id="current-password"
           type="password"
+          dir="ltr"
           autoComplete="current-password"
           required
           maxLength={256}
@@ -96,10 +109,10 @@ export default function AdminSettings() {
           onChange={(event) => setPassword(event.target.value)}
         />
         <button type="submit" className="primary" disabled={busy}>
-          {busy ? "Sending…" : "Send confirmation link"}
+          {busy ? "שולחים…" : "שליחת קישור לאישור"}
         </button>
       </form>
-      {message && <p role="status">{message}</p>}
+      {message && <p className="notice" role="status">{message}</p>}
       {error && (
         <p className="error" role="alert">
           {error}

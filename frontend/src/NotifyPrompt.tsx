@@ -8,6 +8,7 @@ interface NotifyPromptProps {
   path: string;
   subject: string;
   onClose: (sent: boolean) => void;
+  onReturnFocus?: () => void;
 }
 
 /** Asks the admin whether to email the customer, retrying safely on failure. */
@@ -23,21 +24,22 @@ export default function NotifyPrompt(props: NotifyPromptProps) {
       await api(props.path, { method: "POST", idempotencyKey: key.current });
       props.onClose(true);
     } catch (failure) {
-      setError(`Your change was saved, but the email was not queued. ${messageFor(failure)}`);
+      setError(`השינוי נשמר, אבל לא ניתן היה להוסיף את האימייל לתור השליחה. ${messageFor(failure)}`);
       setBusy(false);
     }
   }
 
   return (
     <ConfirmDialog
-      title="Email the customer?"
-      message={`${props.subject} Send ${props.customerName} an email about it?`}
-      confirmLabel="Send email"
-      cancelLabel="Don't send"
+      title="לשלוח עדכון באימייל?"
+      message={`${props.subject} לשלוח עדכון אל \u2068${props.customerName}\u2069?`}
+      confirmLabel="שליחת אימייל"
+      cancelLabel="לא לשלוח"
       busy={busy}
       error={error}
       onConfirm={() => void send()}
       onCancel={() => props.onClose(false)}
+      onReturnFocus={props.onReturnFocus}
     />
   );
 }

@@ -89,8 +89,56 @@ export function readUser(data: unknown): User {
   throw new Error("Unexpected account response");
 }
 
+const DEFAULT_ERROR = "משהו השתבש. כדאי לנסות שוב בעוד כמה דקות.";
+
+const ERROR_MESSAGES = new Map<string, string>([
+  ["NETWORK", "לא ניתן להתחבר לשרת. כדאי לבדוק את החיבור ולנסות שוב."],
+  ["INVALID_CREDENTIALS", "כתובת האימייל או הסיסמה שגויות."],
+  ["NOT_AUTHENTICATED", "יש להיכנס לחשבון כדי להמשיך."],
+  ["FORBIDDEN", "אין הרשאה לבצע את הפעולה הזו."],
+  ["NOT_FOUND", "הפריט המבוקש לא נמצא. כדאי לרענן את העמוד ולנסות שוב."],
+  ["INVALID_TOKEN", "הקישור אינו תקף או שפג תוקפו."],
+  ["INVALID_INVITATION", "ההזמנה אינה תקפה או שפג תוקפה."],
+  ["EMAIL_IN_USE", "כתובת האימייל הזו כבר נמצאת בשימוש."],
+  ["RATE_LIMITED", "בוצעו יותר מדי ניסיונות. כדאי לנסות שוב מאוחר יותר."],
+  ["VALIDATION_ERROR", "חלק מהפרטים אינם תקינים. יש לבדוק אותם ולנסות שוב."],
+  ["SCANNER_UNAVAILABLE", "בדיקת הקבצים אינה זמינה כרגע. כדאי לנסות שוב מאוחר יותר."],
+  ["UNSAFE_FILE", "לא ניתן לקבל את הקובץ הזה. יש לבחור קובץ אחר."],
+  ["FILE_TOO_LARGE", "גודל הקובץ לא יכול לעלות על 20 מגה־בייט."],
+  ["INVALID_FILE", "לא ניתן לקבל את הקובץ. יש לבדוק את הקובץ ולנסות שוב."],
+  ["REPLACEMENT_PENDING", "כבר קיים קובץ חלופי שממתין להגשה."],
+  ["NO_CHANGES", "אין קבצים חדשים להגשה."],
+  ["DOCUMENTS_MISSING", "יש להעלות את כל מסמכי החובה לפני ההגשה."],
+  ["INVALID_REPLACEMENT", "הקובץ המקורי אינו עדכני. כדאי לרענן את העמוד ולנסות שוב."],
+  ["REQUEST_IN_PROGRESS", "הבקשה הקודמת עדיין בטיפול. כדאי לנסות שוב בעוד כמה רגעים."],
+  ["TABLE_EXISTS", "כבר קיימת טבלת משימות ללקוח הזה."],
+  ["EMPTY_TABLE", "יש להוסיף משימה לפני פרסום הטבלה."],
+  ["INVALID_TASK", "אפשר לערוך את הפעולות שבוצעו רק לאחר שהמשימה הושלמה."],
+  ["INVALID_STATE", "לא ניתן לבצע את הפעולה במצב הנוכחי. כדאי לרענן ולנסות שוב."],
+  ["SERVICE_UNAVAILABLE", "השירות אינו זמין כרגע. כדאי לנסות שוב מאוחר יותר."],
+]);
+
+const FILE_ERROR_MESSAGES = new Map<string, string>([
+  ["Invalid filename.", "שם הקובץ אינו תקין. יש לבחור קובץ אחר."],
+  ["Only PDF, XLSX, CSV, and DOCX files are allowed.", "יש לבחור קובץ מסוג PDF, XLSX, CSV או DOCX."],
+  ["The file is empty.", "הקובץ ריק. יש לבחור קובץ אחר."],
+  ["The file does not match its format.", "תוכן הקובץ אינו תואם לסוג שלו. יש לבחור קובץ אחר."],
+]);
+
+const STATE_ERROR_MESSAGES = new Map<string, string>([
+  ["This account is already active.", "החשבון כבר פעיל."],
+  ["The table is already published.", "טבלת המשימות כבר פורסמה."],
+  ["The table is not published.", "טבלת המשימות עדיין לא פורסמה."],
+  ["No document requests exist.", "עדיין אין בקשות למסמכים."],
+]);
+
 export function messageFor(error: unknown): string {
-  return error instanceof ApiError
-    ? error.message
-    : "Something went wrong. Please try again.";
+  if (!(error instanceof ApiError)) return DEFAULT_ERROR;
+  if (error.code === "INVALID_FILE") {
+    return FILE_ERROR_MESSAGES.get(error.message) ?? ERROR_MESSAGES.get(error.code) ?? DEFAULT_ERROR;
+  }
+  if (error.code === "INVALID_STATE") {
+    return STATE_ERROR_MESSAGES.get(error.message) ?? ERROR_MESSAGES.get(error.code) ?? DEFAULT_ERROR;
+  }
+  return ERROR_MESSAGES.get(error.code) ?? DEFAULT_ERROR;
 }

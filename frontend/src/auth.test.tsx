@@ -7,12 +7,21 @@ import { admin, customerSession, mockApi, signedOut } from "./test-utils";
 const emptyCustomers = { data: [], pagination: { page: 1, pageSize: 20, totalItems: 0 } };
 
 function fillSignIn(email: string, password: string) {
-  fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
-  fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
-  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.change(screen.getByLabelText("כתובת אימייל"), { target: { value: email } });
+  fireEvent.change(screen.getByLabelText("סיסמה"), { target: { value: password } });
+  fireEvent.click(screen.getByRole("button", { name: "כניסה לחשבון" }));
 }
 
 describe("signing in", () => {
+  it("shows the YourFinTec sign-in in Hebrew with a left-to-right email field", async () => {
+    mockApi({ "GET /api/v1/auth/session": { json: signedOut } });
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "כניסה לחשבון" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "YourFinTec" })).toBeTruthy();
+    expect(screen.getByLabelText("כתובת אימייל").getAttribute("dir")).toBe("ltr");
+  });
+
   it("signs an admin in and out using the server session", async () => {
     let signedIn = false;
     const server = mockApi({
@@ -29,16 +38,16 @@ describe("signing in", () => {
     });
     render(<App />);
 
-    await screen.findByRole("heading", { name: "Sign in" });
+    await screen.findByRole("heading", { name: "כניסה לחשבון" });
     fillSignIn("admin@example.com", "a long enough password");
-    expect(await screen.findByText("No customers yet. Add your first customer below.")).toBeTruthy();
+    expect(await screen.findByText("עדיין אין לקוחות. אפשר להוסיף את הלקוח הראשון כאן.")).toBeTruthy();
     expect(server.find("POST /api/v1/auth/login")[0].request.body).toEqual({
       email: "admin@example.com",
       password: "a long enough password",
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "יציאה" }));
+    expect(await screen.findByRole("heading", { name: "כניסה לחשבון" })).toBeTruthy();
   });
 
   it("shows one generic message when credentials are rejected", async () => {
@@ -50,9 +59,9 @@ describe("signing in", () => {
       },
     });
     render(<App />);
-    await screen.findByRole("heading", { name: "Sign in" });
+    await screen.findByRole("heading", { name: "כניסה לחשבון" });
     fillSignIn("someone@example.com", "wrong password here");
-    expect((await screen.findByRole("alert")).textContent).toBe("Invalid email or password.");
+    expect((await screen.findByRole("alert")).textContent).toBe("כתובת האימייל או הסיסמה שגויות.");
   });
 
   it("restores an existing customer session", async () => {
@@ -68,7 +77,28 @@ describe("signing in", () => {
     });
     render(<App />);
     expect(await screen.findByText("jane@example.com")).toBeTruthy();
-    expect(await screen.findByText(/Your tasks will appear here/)).toBeTruthy();
+    expect(await screen.findByText(/המשימות יופיעו כאן/)).toBeTruthy();
+  });
+
+  it("shows a useful error when account settings cannot be loaded", async () => {
+    let attempts = 0;
+    mockApi({
+      "GET /api/v1/auth/session": { json: admin },
+      "GET /api/v1/customers?page=1&pageSize=20": { json: emptyCustomers },
+      "GET /api/v1/admin/settings": () => {
+        attempts += 1;
+        return attempts === 1
+          ? { status: 503, json: { error: { code: "SERVICE_UNAVAILABLE", message: "Service unavailable." } } }
+          : { json: { notificationEmail: "other@example.com" } };
+      },
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "הגדרות חשבון" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("השירות אינו זמין");
+    expect(screen.queryByText("טוענים…")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "ניסיון חוזר" }));
+    expect(await screen.findByText("other@example.com")).toBeTruthy();
   });
 
   it("requests a password reset without revealing whether the account exists", async () => {
@@ -77,10 +107,10 @@ describe("signing in", () => {
       "POST /api/v1/auth/password-resets": { json: { message: "queued" } },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Forgot your password?" }));
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nobody@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
-    expect((await screen.findByRole("status")).textContent).toContain("If an account exists");
+    fireEvent.click(await screen.findByRole("button", { name: "שכחת סיסמה?" }));
+    fireEvent.change(screen.getByLabelText("כתובת אימייל"), { target: { value: "nobody@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "שליחת קישור לאיפוס" }));
+    expect((await screen.findByRole("status")).textContent).toContain("אם קיים חשבון");
     expect(server.find("POST /api/v1/auth/password-resets")).toHaveLength(1);
   });
 });
@@ -94,15 +124,15 @@ describe("emailed links", () => {
     });
     render(<App />);
 
-    fireEvent.change(await screen.findByLabelText("New password"), {
+    fireEvent.change(await screen.findByLabelText("סיסמה חדשה"), {
       target: { value: "a long enough password" },
     });
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
+    fireEvent.change(screen.getByLabelText("אימות סיסמה"), {
       target: { value: "a long enough password" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Activate account" }));
+    fireEvent.click(screen.getByRole("button", { name: "הפעלת החשבון" }));
 
-    expect(await screen.findByText("Your password is set. Sign in to continue.")).toBeTruthy();
+    expect(await screen.findByText("הסיסמה נשמרה. אפשר להיכנס לחשבון.")).toBeTruthy();
     expect(server.find("POST /api/v1/auth/invitations/accept")[0].request.body).toEqual({
       token: "one-time-token",
       password: "a long enough password",
@@ -113,10 +143,10 @@ describe("emailed links", () => {
   it("picks up a link opened while the portal is already showing", async () => {
     mockApi({ "GET /api/v1/auth/session": { json: signedOut } });
     render(<App />);
-    await screen.findByRole("heading", { name: "Sign in" });
+    await screen.findByRole("heading", { name: "כניסה לחשבון" });
     window.location.hash = "#invite=later-token";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
-    expect(await screen.findByLabelText("New password")).toBeTruthy();
+    expect(await screen.findByLabelText("סיסמה חדשה")).toBeTruthy();
     expect(window.location.hash).toBe("");
   });
 
@@ -124,14 +154,14 @@ describe("emailed links", () => {
     window.history.replaceState(null, "", "/#reset=abc");
     const server = mockApi({ "GET /api/v1/auth/session": { json: signedOut } });
     render(<App />);
-    fireEvent.change(await screen.findByLabelText("New password"), {
+    fireEvent.change(await screen.findByLabelText("סיסמה חדשה"), {
       target: { value: "a long enough password" },
     });
-    fireEvent.change(screen.getByLabelText("Confirm password"), {
+    fireEvent.change(screen.getByLabelText("אימות סיסמה"), {
       target: { value: "a different long password" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("The passwords do not match.");
+    fireEvent.click(screen.getByRole("button", { name: "עדכון הסיסמה" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("הסיסמאות אינן תואמות.");
     expect(server.calls.filter((call) => call.key.startsWith("POST"))).toHaveLength(0);
   });
 
@@ -142,8 +172,8 @@ describe("emailed links", () => {
       "POST /api/v1/admin/email-changes/confirm": { json: { message: "ok" } },
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Confirm new email" }));
-    expect(await screen.findByText(/Your email was updated/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "אישור הכתובת החדשה" }));
+    expect(await screen.findByText(/כתובת האימייל עודכנה/)).toBeTruthy();
     expect(server.find("POST /api/v1/admin/email-changes/confirm")[0].request.body).toEqual({
       token: "verify-token",
     });

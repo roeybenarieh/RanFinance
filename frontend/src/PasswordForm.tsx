@@ -21,7 +21,7 @@ export default function PasswordForm(props: PasswordFormProps) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (password !== confirmation) {
-      setError("The passwords do not match.");
+      setError("הסיסמאות אינן תואמות.");
       return;
     }
     setBusy(true);
@@ -31,7 +31,7 @@ export default function PasswordForm(props: PasswordFormProps) {
         method: "POST",
         json: { token: props.token, password },
       });
-      props.onDone("Your password is set. Sign in to continue.");
+      props.onDone("הסיסמה נשמרה. אפשר להיכנס לחשבון.");
     } catch (failure) {
       setError(messageFor(failure));
       setBusy(false);
@@ -40,13 +40,15 @@ export default function PasswordForm(props: PasswordFormProps) {
 
   return (
     <section className="panel narrow" aria-labelledby="password-heading">
+      <p className="form-kicker">מתחילים מכאן</p>
       <h2 id="password-heading">{props.heading}</h2>
-      <p>{props.intro}</p>
+      <p className="form-description">{props.intro}</p>
       <form onSubmit={(event) => void submit(event)}>
-        <label htmlFor="new-password">New password</label>
+        <label htmlFor="new-password">סיסמה חדשה</label>
         <input
           id="new-password"
           type="password"
+          dir="ltr"
           autoComplete="new-password"
           required
           minLength={12}
@@ -54,11 +56,12 @@ export default function PasswordForm(props: PasswordFormProps) {
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
-        <p className="hint">Use at least 12 characters.</p>
-        <label htmlFor="confirm-password">Confirm password</label>
+        <p className="hint">הסיסמה צריכה להכיל לפחות 12 תווים.</p>
+        <label htmlFor="confirm-password">אימות סיסמה</label>
         <input
           id="confirm-password"
           type="password"
+          dir="ltr"
           autoComplete="new-password"
           required
           minLength={12}
@@ -67,7 +70,7 @@ export default function PasswordForm(props: PasswordFormProps) {
           onChange={(event) => setConfirmation(event.target.value)}
         />
         <button type="submit" className="primary" disabled={busy}>
-          {busy ? "Saving…" : props.submitLabel}
+          {busy ? "שומרים…" : props.submitLabel}
         </button>
       </form>
       {error && (

@@ -43,9 +43,9 @@ export interface DocumentRequest {
 export type TaskStatus = "NOT_STARTED" | "IN_PROGRESS" | "DONE";
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {
-  NOT_STARTED: "Not started",
-  IN_PROGRESS: "In progress",
-  DONE: "Done",
+  NOT_STARTED: "טרם התחילה",
+  IN_PROGRESS: "בתהליך",
+  DONE: "הושלמה",
 };
 
 export interface Task {

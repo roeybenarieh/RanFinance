@@ -2,6 +2,10 @@
 
 React and TypeScript website for admins and customers.
 
+The YourFinTec interface is in Hebrew and uses a right-to-left layout, with
+left-to-right isolation for email addresses and other mixed-direction content.
+The self-hosted Assistant font and its Open Font License are in `public/fonts/`.
+
 - **Admin:** sign in, add customers (an invitation email is queued), request documents,
   download submitted files, build and publish a customer's task table, edit it later,
   change the account email, reset the password. After adding a document request or

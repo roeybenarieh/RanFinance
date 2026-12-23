@@ -12,12 +12,14 @@ function Uploader({
   request,
   replaces,
   label,
+  buttonLabel,
   onUploaded,
 }: {
   customerId: string;
   request: DocumentRequest;
   replaces?: DocumentFile;
   label: string;
+  buttonLabel: string;
   onUploaded: () => void;
 }) {
   const [error, setError] = useState("");
@@ -30,11 +32,11 @@ function Uploader({
     if (!file) return;
     const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
     if (!ALLOWED.includes(extension)) {
-      setError("Choose a PDF, XLSX, CSV, or DOCX file.");
+      setError("יש לבחור קובץ מסוג PDF, XLSX, CSV או DOCX.");
       return;
     }
     if (file.size > MAX_BYTES) {
-      setError("Files may not be larger than 20 MB.");
+      setError("גודל הקובץ לא יכול לעלות על 20 מגה־בייט.");
       return;
     }
     const form = new FormData();
@@ -69,9 +71,10 @@ function Uploader({
         type="button"
         className="secondary small"
         disabled={busy}
+        aria-label={label}
         onClick={() => input.current?.click()}
       >
-        {busy ? "Uploading…" : label}
+        {busy ? "מעלים קובץ…" : buttonLabel}
       </button>
       {error && (
         <p className="error" role="alert">
@@ -113,7 +116,7 @@ export default function CustomerDocuments({ customerId }: { customerId: string }
         idempotencyKey: submitKey.current,
       });
       submitKey.current = crypto.randomUUID();
-      setNotice("Your documents were submitted. Your administrator has been notified.");
+      setNotice("המסמכים הוגשו בהצלחה.");
       requests.reload();
     } catch (failure) {
       setError(messageFor(failure));
@@ -134,15 +137,20 @@ export default function CustomerDocuments({ customerId }: { customerId: string }
 
   return (
     <section className="panel" aria-labelledby="documents-heading">
-      <h2 id="documents-heading">Your documents</h2>
-      {requests.loading && !requests.data && <p role="status">Loading your documents…</p>}
+      <div className="section-heading">
+        <div>
+          <h2 id="documents-heading">המסמכים שלך</h2>
+          <p>כל מה שהתבקש ממך להעלות, במקום אחד.</p>
+        </div>
+      </div>
+      {requests.loading && !requests.data && <p role="status">טוענים את המסמכים…</p>}
       {requests.error ? (
         <p className="error" role="alert">
           {messageFor(requests.error)}
         </p>
       ) : null}
       {requests.data && items.length === 0 && (
-        <p>Nothing has been requested yet. You will get an email when something is needed.</p>
+        <p className="empty-state">עדיין לא התבקשו מסמכים. הבקשות יופיעו כאן כשיהיו זמינות.</p>
       )}
       <ul className="plain-list">
         {items.map((request) => {
@@ -153,38 +161,39 @@ export default function CustomerDocuments({ customerId }: { customerId: string }
           return (
             <li key={request.id} className="item">
               <div className="heading-row">
-                <h3>{request.name}</h3>
-                <span className="badge">{request.isRequired ? "Required" : "Optional"}</span>
+                <h3><bdi>{request.name}</bdi></h3>
+                <span className="badge">{request.isRequired ? "חובה" : "רשות"}</span>
               </div>
-              {request.instructions && <p>{request.instructions}</p>}
-              <ul className="plain-list">
+              {request.instructions && <p dir="auto">{request.instructions}</p>}
+              <ul className="plain-list document-files">
                 {submitted.map((file) => (
-                  <li key={file.id}>
+                  <li key={file.id} className="document-file">
                     <a href={`/api/v1/customers/${customerId}/documents/${file.id}/download`}>
-                      {file.fileName}
+                      <bdi>{file.fileName}</bdi>
                     </a>{" "}
-                    <span className="badge badge-ok">Submitted</span>
+                    <span className="badge badge-ok">הוגש</span>
                     {!unsubmitted.some((other) => other.replacesDocumentId === file.id) && (
                       <Uploader
                         customerId={customerId}
                         request={request}
                         replaces={file}
-                        label={`Replace ${file.fileName}`}
+                        label={`החלפת ${file.fileName}`}
+                        buttonLabel="החלפת קובץ"
                         onUploaded={refreshAfterChange}
                       />
                     )}
                   </li>
                 ))}
                 {unsubmitted.map((file) => (
-                  <li key={file.id}>
-                    {file.fileName} <span className="badge">Not yet submitted</span>{" "}
+                  <li key={file.id} className="document-file">
+                    <bdi>{file.fileName}</bdi> <span className="badge">ממתין להגשה</span>{" "}
                     <button
                       type="button"
                       className="link"
-                      aria-label={`Remove ${file.fileName}`}
+                      aria-label={`הסרת ${file.fileName}`}
                       onClick={() => void removePending(file)}
                     >
-                      Remove
+                      הסרה
                     </button>
                   </li>
                 ))}
@@ -193,7 +202,8 @@ export default function CustomerDocuments({ customerId }: { customerId: string }
                 <Uploader
                   customerId={customerId}
                   request={request}
-                  label={`Upload for ${request.name}`}
+                  label={`העלאת קובץ עבור ${request.name}`}
+                  buttonLabel="העלאת קובץ"
                   onUploaded={refreshAfterChange}
                 />
               )}
@@ -201,7 +211,8 @@ export default function CustomerDocuments({ customerId }: { customerId: string }
                 <Uploader
                   customerId={customerId}
                   request={request}
-                  label={`Add another file for ${request.name}`}
+                  label={`הוספת קובץ נוסף עבור ${request.name}`}
+                  buttonLabel="הוספת קובץ"
                   onUploaded={refreshAfterChange}
                 />
               )}
@@ -210,17 +221,23 @@ export default function CustomerDocuments({ customerId }: { customerId: string }
         })}
       </ul>
       {items.length > 0 && (
-        <button
-          type="button"
-          className="primary"
-          disabled={busy || !pending}
-          onClick={() => void submit()}
-        >
-          {busy ? "Submitting…" : "Submit documents"}
-        </button>
+        <div className={`submission-bar${pending ? " submission-pending" : ""}`}>
+          <div>
+            <strong>סיום ושליחה</strong>
+            <p>העלאת קובץ אינה שולחת אותו. לאחר ההעלאה יש להגיש את המסמכים.</p>
+          </div>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || !pending}
+            onClick={() => void submit()}
+          >
+            {busy ? "מגישים…" : "הגשת המסמכים"}
+          </button>
+        </div>
       )}
-      <p className="hint">PDF, XLSX, CSV, or DOCX files up to 20 MB.</p>
-      {notice && <p role="status">{notice}</p>}
+      <p className="hint">אפשר להעלות קובצי <bdi dir="ltr">PDF, XLSX, CSV, DOCX</bdi> עד 20 מגה־בייט.</p>
+      {notice && <p className="notice" role="status">{notice}</p>}
       {error && (
         <p className="error" role="alert">
           {error}

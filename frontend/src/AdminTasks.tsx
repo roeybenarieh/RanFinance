@@ -22,6 +22,7 @@ export default function AdminTasks({ customerId, customerName }: AdminTasksProps
   const [notice, setNotice] = useState("");
   const [askNotify, setAskNotify] = useState(false);
   const publishKey = useRef(crypto.randomUUID());
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const missing = table.error instanceof ApiError && table.error.status === 404;
   const published = table.data?.status === "PUBLISHED";
@@ -55,24 +56,24 @@ export default function AdminTasks({ customerId, customerName }: AdminTasksProps
     await run(async () => {
       await api(`${base}/publications`, { method: "POST", idempotencyKey: publishKey.current });
       publishKey.current = crypto.randomUUID();
-      setNotice(`Published. ${customerName} will receive an email.`);
+      setNotice("הטבלה פורסמה והודעה נוספה לתור השליחה.");
     });
   }
 
-  if (table.loading && !table.data && !table.error) return <p role="status">Loading tasks…</p>;
+  if (table.loading && !table.data && !table.error) return <p role="status">טוענים משימות…</p>;
 
   if (missing) {
     return (
       <section className="panel" aria-labelledby="tasks-heading">
-        <h2 id="tasks-heading">Task table</h2>
-        <p>{customerName} does not have a task table yet.</p>
+        <h2 ref={heading} id="tasks-heading" tabIndex={-1}>טבלת משימות</h2>
+        <p>עדיין לא נוצרה טבלת משימות עבור <bdi>{customerName}</bdi>.</p>
         <button
           type="button"
           className="primary"
           disabled={busy}
           onClick={() => void run(async () => void (await api(base, { method: "POST" })))}
         >
-          Create task table
+          יצירת טבלת משימות
         </button>
         {error && (
           <p className="error" role="alert">
@@ -94,24 +95,24 @@ export default function AdminTasks({ customerId, customerName }: AdminTasksProps
   return (
     <section className="panel" aria-labelledby="tasks-heading">
       <div className="heading-row">
-        <h2 id="tasks-heading">Task table</h2>
+        <h2 ref={heading} id="tasks-heading" tabIndex={-1}>טבלת משימות</h2>
         <span className={`badge ${published ? "badge-ok" : ""}`}>
-          {published ? "Published" : "Draft — not visible to the customer"}
+          {published ? "פורסמה" : "טיוטה — לא גלויה ללקוח"}
         </span>
       </div>
       {tasks.length === 0 ? (
-        <p>Add the first task below.</p>
+        <p className="empty-state">אפשר להוסיף את המשימה הראשונה באמצעות הטופס.</p>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Schedule</th>
-                <th scope="col">Status</th>
-                <th scope="col">Actions taken</th>
+                <th scope="col">שם המשימה</th>
+                <th scope="col">תזמון</th>
+                <th scope="col">סטטוס</th>
+                <th scope="col">פעולות שבוצעו</th>
                 <th scope="col">
-                  <span className="visually-hidden">Actions</span>
+                  <span className="visually-hidden">פעולות</span>
                 </th>
               </tr>
             </thead>
@@ -138,36 +139,46 @@ export default function AdminTasks({ customerId, customerName }: AdminTasksProps
       )}
 
       <form className="inline-form" onSubmit={(event) => void addTask(event)}>
-        <h3>Add a task</h3>
-        <label htmlFor="task-name">Name</label>
-        <input
-          id="task-name"
-          required
-          maxLength={200}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <label htmlFor="task-schedule">Schedule</label>
-        <input
-          id="task-schedule"
-          maxLength={1000}
-          value={schedule}
-          onChange={(event) => setSchedule(event.target.value)}
-        />
-        <label htmlFor="task-status">Status</label>
-        <select
-          id="task-status"
-          value={status}
-          onChange={(event) => setStatus(event.target.value as TaskStatus)}
-        >
-          {Object.entries(STATUS_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <h3>הוספת משימה</h3>
+        <div className="form-grid form-grid-tasks">
+          <div>
+            <label htmlFor="task-name">שם המשימה</label>
+            <input
+              id="task-name"
+              dir="auto"
+              required
+              maxLength={200}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="task-schedule">תזמון</label>
+            <input
+              id="task-schedule"
+              dir="auto"
+              maxLength={1000}
+              value={schedule}
+              onChange={(event) => setSchedule(event.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="task-status">סטטוס</label>
+            <select
+              id="task-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value as TaskStatus)}
+            >
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
         <button type="submit" className="secondary" disabled={busy}>
-          Add task
+          הוספת משימה
         </button>
       </form>
 
@@ -178,10 +189,10 @@ export default function AdminTasks({ customerId, customerName }: AdminTasksProps
           disabled={busy || tasks.length === 0}
           onClick={() => void publish()}
         >
-          Publish to {customerName}
+          פרסום ללקוח
         </button>
       )}
-      {notice && <p role="status">{notice}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -191,10 +202,11 @@ export default function AdminTasks({ customerId, customerName }: AdminTasksProps
         <NotifyPrompt
           customerName={customerName}
           path={`${base}/notifications`}
-          subject="Your changes to the task table are saved."
+          subject="השינויים בטבלת המשימות נשמרו."
+          onReturnFocus={() => heading.current?.focus()}
           onClose={(sent) => {
             setAskNotify(false);
-            if (sent) setNotice("Email queued.");
+            if (sent) setNotice("ההודעה נוספה לתור השליחה.");
           }}
         />
       )}

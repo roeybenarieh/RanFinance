@@ -24,20 +24,50 @@ const missingTable = {
 };
 
 describe("admin customers", () => {
+  it("presents the customer directory and invitation form in Hebrew", async () => {
+    mockApi({
+      "GET /api/v1/customers?page=1&pageSize=20": { json: { data: [], ...noPages } },
+    });
+    render(<AdminDashboard />);
+
+    expect(await screen.findByRole("heading", { name: "הלקוחות שלך" })).toBeTruthy();
+    expect(screen.getByLabelText("שם הלקוח או הלקוחה")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "הוספת לקוח" })).toBeTruthy();
+  });
+
   it("creates a customer and shows that an invitation was queued", async () => {
     const server = mockApi({
       "GET /api/v1/customers?page=1&pageSize=20": { json: { data: [], ...noPages } },
       "POST /api/v1/customers": { status: 201, json: {} },
     });
     render(<AdminDashboard />);
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Jane Smith" } });
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "jane@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add customer" }));
-    expect(await screen.findByText("Invitation queued for jane@example.com.")).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText("שם הלקוח או הלקוחה"), { target: { value: "Jane Smith" } });
+    fireEvent.change(screen.getByLabelText("כתובת אימייל"), { target: { value: "jane@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "הוספת לקוח" }));
+    expect((await screen.findByRole("status")).textContent).toContain("jane@example.com");
+    expect(screen.getByRole("status").textContent).toContain("תור השליחה");
     expect(server.find("POST /api/v1/customers")[0].request.body).toEqual({
       name: "Jane Smith",
       email: "jane@example.com",
     });
+  });
+
+  it("resends a pending invitation and confirms it was queued", async () => {
+    const server = mockApi({
+      "GET /api/v1/customers?page=1&pageSize=20": {
+        json: {
+          data: [{ id: "c1", name: "Jane Smith", email: "jane@example.com", accountStatus: "INVITED" }],
+          ...noPages,
+        },
+      },
+      "POST /api/v1/customers/c1/invitations": { json: {} },
+    });
+    render(<AdminDashboard />);
+    fireEvent.click(await screen.findByRole("button", { name: "שליחת הזמנה נוספת אל Jane Smith" }));
+
+    expect((await screen.findByRole("status")).textContent).toContain("הזמנה חדשה נוספה לתור השליחה");
+    expect(screen.getByRole("status").textContent).toContain("jane@example.com");
+    expect(server.find("POST /api/v1/customers/c1/invitations")).toHaveLength(1);
   });
 });
 
@@ -54,10 +84,10 @@ describe("admin document requests", () => {
   }
 
   async function addRequest() {
-    fireEvent.change(await screen.findByLabelText("Document name"), {
+    fireEvent.change(await screen.findByLabelText("שם המסמך"), {
       target: { value: "Bank statement" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add request" }));
+    fireEvent.click(screen.getByRole("button", { name: "הוספת בקשה" }));
   }
 
   it("emails the customer only when the admin agrees", async () => {
@@ -65,8 +95,8 @@ describe("admin document requests", () => {
     render(<AdminDocuments customerId="c1" customerName="Jane" />);
     await addRequest();
     const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send email" }));
-    expect(await screen.findByText("Email queued.")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "שליחת אימייל" }));
+    expect(await screen.findByText("ההודעה נוספה לתור השליחה.")).toBeTruthy();
     const sent = server.find("POST /api/v1/customers/c1/document-requests/notifications");
     expect(sent).toHaveLength(1);
     expect(sent[0].request.headers["Idempotency-Key"]).toBeTruthy();
@@ -77,11 +107,21 @@ describe("admin document requests", () => {
     render(<AdminDocuments customerId="c1" customerName="Jane" />);
     await addRequest();
     const dialog = await screen.findByRole("alertdialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Don't send" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "לא לשלוח" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(
       server.find("POST /api/v1/customers/c1/document-requests/notifications"),
     ).toHaveLength(0);
+  });
+
+  it("returns focus to the request action after closing the notification dialog", async () => {
+    setup();
+    render(<AdminDocuments customerId="c1" customerName="Jane" />);
+    await addRequest();
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "לא לשלוח" }));
+
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "הוספת בקשה" }));
   });
 
   it("keeps the saved request and retries with the same key when the email fails", async () => {
@@ -96,10 +136,10 @@ describe("admin document requests", () => {
     });
     render(<AdminDocuments customerId="c1" customerName="Jane" />);
     await addRequest();
-    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Send email" }));
-    expect((await screen.findByText(/Your change was saved/)).textContent).toContain("Mail is down.");
-    fireEvent.click(screen.getByRole("button", { name: "Send email" }));
-    expect(await screen.findByText("Email queued.")).toBeTruthy();
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "שליחת אימייל" }));
+    expect((await screen.findByText(/השינוי נשמר/)).textContent).toContain("משהו השתבש");
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    expect(await screen.findByText("ההודעה נוספה לתור השליחה.")).toBeTruthy();
     const calls = server.find("POST /api/v1/customers/c1/document-requests/notifications");
     expect(calls[0].request.headers["Idempotency-Key"]).toBe(
       calls[1].request.headers["Idempotency-Key"],
@@ -114,8 +154,8 @@ describe("admin task table", () => {
       "POST /api/v1/customers/c1/task-table": { status: 201, json: {} },
     });
     render(<AdminTasks customerId="c1" customerName="Jane" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Create task table" }));
-    await screen.findByRole("heading", { name: "Task table" });
+    fireEvent.click(await screen.findByRole("button", { name: "יצירת טבלת משימות" }));
+    await screen.findByRole("heading", { name: "טבלת משימות" });
     expect(server.find("POST /api/v1/customers/c1/task-table")).toHaveLength(1);
   });
 
@@ -135,13 +175,14 @@ describe("admin task table", () => {
       "POST /api/v1/customers/c1/task-table/notifications": { json: { message: "ok" } },
     });
     render(<AdminTasks customerId="c1" customerName="Jane" />);
-    fireEvent.change(await screen.findByLabelText("Name for Call the bank"), {
+    fireEvent.change(await screen.findByLabelText("שם המשימה: Call the bank"), {
       target: { value: "Call the bank today" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "שמירה" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog.textContent).toContain("Jane");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Don't send" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "לא לשלוח" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "טבלת משימות" }));
     expect(server.find("PATCH /api/v1/customers/c1/task-table/tasks/t1")[0].request.body).toEqual({
       name: "Call the bank today",
     });
@@ -162,7 +203,8 @@ describe("admin task table", () => {
       },
     });
     render(<AdminTasks customerId="c1" customerName="Jane" />);
-    const publish = await screen.findByRole("button", { name: "Publish to Jane" });
+    expect(await screen.findByText("טיוטה — לא גלויה ללקוח")).toBeTruthy();
+    const publish = await screen.findByRole("button", { name: "פרסום ללקוח" });
     expect((publish as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -177,19 +219,29 @@ describe("customer tasks", () => {
     tasks: [task],
   };
 
+  it("shows task status choices in Hebrew without changing their API values", async () => {
+    mockApi({ "GET /api/v1/customers/c1/task-table": { json: table } });
+    render(<CustomerTasks customerId="c1" />);
+
+    await screen.findByText("Call the bank");
+    expect((screen.getByRole("option", { name: "טרם התחילה" }) as HTMLOptionElement).value).toBe("NOT_STARTED");
+    expect((screen.getByRole("option", { name: "בתהליך" }) as HTMLOptionElement).value).toBe("IN_PROGRESS");
+    expect((screen.getByRole("option", { name: "הושלמה" }) as HTMLOptionElement).value).toBe("DONE");
+  });
+
   it("shows only status and actions as editable, and hides actions unless done", async () => {
     mockApi({ "GET /api/v1/customers/c1/task-table": { json: table } });
     render(<CustomerTasks customerId="c1" />);
     await screen.findByText("Call the bank");
-    expect(screen.queryByLabelText("Name for Call the bank")).toBeNull();
-    expect(screen.queryByLabelText("Schedule for Call the bank")).toBeNull();
-    expect(screen.queryByLabelText("Actions taken for Call the bank")).toBeNull();
+    expect(screen.queryByLabelText("שם המשימה: Call the bank")).toBeNull();
+    expect(screen.queryByLabelText("תזמון המשימה: Call the bank")).toBeNull();
+    expect(screen.queryByLabelText("פעולות שבוצעו במשימה: Call the bank")).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Status for Call the bank"), { target: { value: "DONE" } });
-    const actions = screen.getByLabelText("Actions taken for Call the bank") as HTMLTextAreaElement;
+    fireEvent.change(screen.getByLabelText("סטטוס המשימה: Call the bank"), { target: { value: "DONE" } });
+    const actions = screen.getByLabelText("פעולות שבוצעו במשימה: Call the bank") as HTMLTextAreaElement;
     expect(actions.value).toBe("Earlier note");
-    fireEvent.change(screen.getByLabelText("Status for Call the bank"), { target: { value: "IN_PROGRESS" } });
-    expect(screen.queryByLabelText("Actions taken for Call the bank")).toBeNull();
+    fireEvent.change(screen.getByLabelText("סטטוס המשימה: Call the bank"), { target: { value: "IN_PROGRESS" } });
+    expect(screen.queryByLabelText("פעולות שבוצעו במשימה: Call the bank")).toBeNull();
   });
 
   it("saves the status and the actions taken", async () => {
@@ -200,12 +252,13 @@ describe("customer tasks", () => {
       },
     });
     render(<CustomerTasks customerId="c1" />);
-    fireEvent.change(await screen.findByLabelText("Status for Call the bank"), { target: { value: "DONE" } });
-    fireEvent.change(screen.getByLabelText("Actions taken for Call the bank"), {
+    fireEvent.change(await screen.findByLabelText("סטטוס המשימה: Call the bank"), { target: { value: "DONE" } });
+    fireEvent.change(screen.getByLabelText("פעולות שבוצעו במשימה: Call the bank"), {
       target: { value: "Called and booked" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Saved “Call the bank”.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "שמירה" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Call the bank");
+    expect(screen.getByRole("status").textContent).toContain("נשמרה");
     expect(server.find("PATCH /api/v1/customers/c1/task-table/tasks/t1")[0].request.body).toEqual({
       status: "DONE",
       actionsTaken: "Called and booked",
@@ -215,7 +268,7 @@ describe("customer tasks", () => {
   it("explains that tasks are not available before publication", async () => {
     mockApi({ "GET /api/v1/customers/c1/task-table": missingTable });
     render(<CustomerTasks customerId="c1" />);
-    expect(await screen.findByText(/once your administrator publishes them/)).toBeTruthy();
+    expect(await screen.findByText(/לאחר שיפורסמו עבורך/)).toBeTruthy();
   });
 });
 
@@ -230,6 +283,14 @@ describe("customer documents", () => {
     documents: [],
   };
   const listPath = "GET /api/v1/customers/c1/document-requests?page=1&pageSize=100";
+
+  it("explains that uploaded documents must also be submitted", async () => {
+    mockApi({ [listPath]: { json: { data: [request], ...noPages } } });
+    render(<CustomerDocuments customerId="c1" />);
+
+    expect(await screen.findByText(/העלאת קובץ אינה שולחת אותו/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "הגשת המסמכים" }) as HTMLButtonElement).disabled).toBe(true);
+  });
 
   it("clears the submitted message when a replacement is chosen", async () => {
     const submitted = {
@@ -268,14 +329,14 @@ describe("customer documents", () => {
     });
     render(<CustomerDocuments customerId="c1" />);
     await screen.findByText("statement.pdf");
-    fireEvent.click(screen.getByRole("button", { name: "Submit documents" }));
-    expect(await screen.findByText(/Your documents were submitted/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "הגשת המסמכים" }));
+    expect(await screen.findByText(/המסמכים הוגשו בהצלחה/)).toBeTruthy();
 
-    fireEvent.change(await screen.findByLabelText("Replace statement.pdf"), {
+    fireEvent.change(await screen.findByLabelText("החלפת statement.pdf", { selector: "input" }), {
       target: { files: [new File(["%PDF-1.4"], "statement-v2.pdf", { type: "application/pdf" })] },
     });
-    expect(await screen.findByText("Not yet submitted")).toBeTruthy();
-    expect(screen.queryByText(/Your documents were submitted/)).toBeNull();
+    expect(await screen.findByText("ממתין להגשה")).toBeTruthy();
+    expect(screen.queryByText(/המסמכים הוגשו בהצלחה/)).toBeNull();
     expect(
       server.find("POST /api/v1/customers/c1/document-requests/r1/documents")[0].request.form?.get(
         "replacesDocumentId",
@@ -287,10 +348,10 @@ describe("customer documents", () => {
     const server = mockApi({ [listPath]: { json: { data: [request], ...noPages } } });
     render(<CustomerDocuments customerId="c1" />);
     await screen.findByText("Bank statement");
-    const input = screen.getByLabelText("Upload for Bank statement") as HTMLInputElement;
+    const input = screen.getByLabelText("העלאת קובץ עבור Bank statement", { selector: "input" }) as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(["x"], "virus.exe")] } });
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Choose a PDF, XLSX, CSV, or DOCX file.",
+      "יש לבחור קובץ מסוג PDF, XLSX, CSV או DOCX.",
     );
     expect(server.calls.filter((call) => call.key.startsWith("POST"))).toHaveLength(0);
   });
@@ -319,15 +380,15 @@ describe("customer documents", () => {
     render(<CustomerDocuments customerId="c1" />);
     await screen.findByText("Bank statement");
     expect(
-      (screen.getByRole("button", { name: "Submit documents" }) as HTMLButtonElement).disabled,
+      (screen.getByRole("button", { name: "הגשת המסמכים" }) as HTMLButtonElement).disabled,
     ).toBe(true);
-    fireEvent.change(screen.getByLabelText("Upload for Bank statement"), {
+    fireEvent.change(screen.getByLabelText("העלאת קובץ עבור Bank statement", { selector: "input" }), {
       target: { files: [new File(["%PDF-1.4"], "statement.pdf", { type: "application/pdf" })] },
     });
-    expect(await screen.findByText("Not yet submitted")).toBeTruthy();
+    expect(await screen.findByText("ממתין להגשה")).toBeTruthy();
     expect(server.find("POST /api/v1/customers/c1/document-requests/r1/documents")[0].request.form?.get("file")).toBeInstanceOf(File);
-    fireEvent.click(screen.getByRole("button", { name: "Submit documents" }));
-    expect(await screen.findByText(/Your documents were submitted/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "הגשת המסמכים" }));
+    expect(await screen.findByText(/המסמכים הוגשו בהצלחה/)).toBeTruthy();
     const submit = server.find("POST /api/v1/customers/c1/document-submissions");
     expect(submit).toHaveLength(1);
     expect(submit[0].request.headers["Idempotency-Key"]).toBeTruthy();

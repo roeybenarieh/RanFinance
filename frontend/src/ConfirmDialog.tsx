@@ -9,6 +9,7 @@ interface ConfirmDialogProps {
   error: string;
   onConfirm: () => void;
   onCancel: () => void;
+  onReturnFocus?: () => void;
 }
 
 export default function ConfirmDialog(props: ConfirmDialogProps) {
@@ -19,7 +20,11 @@ export default function ConfirmDialog(props: ConfirmDialogProps) {
     const previous = document.activeElement;
     confirm.current?.focus();
     return () => {
-      if (previous instanceof HTMLElement) previous.focus();
+      if (previous instanceof HTMLElement && previous !== document.body && previous.isConnected) {
+        previous.focus();
+      } else {
+        props.onReturnFocus?.();
+      }
     };
   }, []);
 
@@ -68,7 +73,7 @@ export default function ConfirmDialog(props: ConfirmDialogProps) {
             disabled={props.busy}
             onClick={props.onConfirm}
           >
-            {props.busy ? "Sending…" : props.confirmLabel}
+            {props.busy ? "שולחים…" : props.confirmLabel}
           </button>
           <button
             type="button"
