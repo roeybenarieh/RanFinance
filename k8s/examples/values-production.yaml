@@ -13,11 +13,11 @@ secrets:
 backend:
   image:
     repository: registry.example.com/portal/backend   # CHANGE
-    tag: "v0.1.1"
+    tag: "v0.2.0"
 web:
   image:
     repository: registry.example.com/portal/web       # CHANGE
-    tag: "v0.1.1"
+    tag: "v0.2.0"
 
 images:
   pullSecrets: []        # e.g. [{name: registry-credentials}] for a private registry

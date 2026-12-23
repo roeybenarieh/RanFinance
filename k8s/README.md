@@ -21,23 +21,24 @@ SMTP account, ingress controller, and TLS certificates are prerequisites.
 
 ### Project releases
 
-The project has one release version for both images. After committing the release
-changes, push a Git tag such as `v0.1.1`. The `Build release images` GitHub Actions
+The project has one release version for both images. Update the chart's `version`
+and `appVersion`, then commit the release changes and push a Git tag such as `v0.2.0`.
+The `Build release images` GitHub Actions
 workflow tests the backend and frontend, then builds and publishes:
 
-- `ghcr.io/roeybenarieh/ranfinance-backend:v0.1.1`
-- `ghcr.io/roeybenarieh/ranfinance-web:v0.1.1`
+- `ghcr.io/roeybenarieh/ranfinance-backend:v0.2.0`
+- `ghcr.io/roeybenarieh/ranfinance-web:v0.2.0`
 
 Release tags must use the `vMAJOR.MINOR.PATCH` format. The workflow uses the
 repository's `GITHUB_TOKEN`; the repository must have write access to both GHCR
 packages. If publishing fails, make sure both packages are linked to the repository
 or grant it access in the packages' Actions settings.
 
-Publishing does **not** deploy. Wait for both image pushes to succeed, then update
-[`portal/Chart.yaml`](portal/Chart.yaml) and the backend and web image references in
+The chart's `version` omits the leading `v`; `appVersion` includes it to match
+the image tags. Publishing does **not** deploy. Wait for both image pushes to
+succeed, then update the backend and web image references in
 [`values/finance.yaml`](values/finance.yaml) to the same release and their respective
-digests. The chart's `version` omits the leading `v`; `appVersion` includes it to match
-the image tags. Commit those changes and run the `Deploy` workflow manually. The
+digests. Commit those changes and run the `Deploy` workflow manually. The
 workflow checks that the pinned images exist before updating the deploy branch. If a
 release run publishes only one image before failing, fix the failure and rerun it
 before deploying.
@@ -45,10 +46,10 @@ before deploying.
 ### Manual image builds
 
 ```bash
-docker build -t registry.example.com/portal/backend:v0.1.1 backend/
-docker build -t registry.example.com/portal/web:v0.1.1     frontend/
-docker push registry.example.com/portal/backend:v0.1.1
-docker push registry.example.com/portal/web:v0.1.1
+docker build -t registry.example.com/portal/backend:v0.2.0 backend/
+docker build -t registry.example.com/portal/web:v0.2.0     frontend/
+docker push registry.example.com/portal/backend:v0.2.0
+docker push registry.example.com/portal/web:v0.2.0
 ```
 
 The backend image runs as a non-root user and works with a read-only filesystem. It needs
@@ -160,9 +161,9 @@ kubeconfig** so none of your real clusters is touched.
 export KUBECONFIG=/tmp/portal-kind.kubeconfig        # every command below uses only this file
 kind create cluster --name portal-test --kubeconfig "$KUBECONFIG"
 
-docker build -t portal-backend:v0.1.1 backend/ && docker build -t portal-web:v0.1.1 frontend/
+docker build -t portal-backend:v0.2.0 backend/ && docker build -t portal-web:v0.2.0 frontend/
 docker pull clamav/clamav:1.4 && docker pull postgres:17      # kind can only load images that exist locally
-kind load docker-image portal-backend:v0.1.1 portal-web:v0.1.1 clamav/clamav:1.4 postgres:17 --name portal-test
+kind load docker-image portal-backend:v0.2.0 portal-web:v0.2.0 clamav/clamav:1.4 postgres:17 --name portal-test
 
 kubectl create namespace portal
 kubectl apply -n portal -f k8s/examples/postgres-dev.yaml       # throwaway database, no persistence
