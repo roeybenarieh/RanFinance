@@ -17,12 +17,12 @@ images:
 backend:
   image:
     repository: ghcr.io/roeybenarieh/ranfinance-backend
-    tag: "v0.1.1@sha256:6019329e0acc123ab2a8db51846cf5ed701610e08b2c9535a2961d8ef355f9b7"
+    tag: "v0.2.0@sha256:796dccad709939dbe8a21f1f18a418a7c3afa3a0df3a9c1145dca86619f690f2"
 
 web:
   image:
     repository: ghcr.io/roeybenarieh/ranfinance-web
-    tag: "v0.1.1@sha256:30fb5c54fe2c5472f8b0e8e588220ca1eed947e3106f6c93909088f2cc71a75c"
+    tag: "v0.2.0@sha256:a6541f3b7a55d4ec75ed9a58461535ca9c16066166d8756e50508414ac77c38a"
   replicas: 1
 
 api:

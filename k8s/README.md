@@ -38,8 +38,9 @@ The chart's `version` omits the leading `v`; `appVersion` includes it to match
 the image tags. Publishing does **not** deploy. Wait for both image pushes to
 succeed, then update the backend and web image references in
 [`values/finance.yaml`](values/finance.yaml) to the same release and their respective
-digests. Commit those changes and run the `Deploy` workflow manually. The
-workflow checks that the pinned images exist before updating the deploy branch. If a
+digests. Commit those changes and run the `Deploy` workflow manually from `main`;
+the release tag predates the digest update. The workflow checks that the pinned
+images exist before updating the deploy branch. If a
 release run publishes only one image before failing, fix the failure and rerun it
 before deploying.
 
