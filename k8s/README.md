@@ -34,19 +34,21 @@ packages. If publishing fails, make sure both packages are linked to the reposit
 or grant it access in the packages' Actions settings.
 
 Publishing does **not** deploy. Wait for both image pushes to succeed, then update
-the backend and web image references in [`values/finance.yaml`](values/finance.yaml)
-to the same version and their respective digests, commit that change, and run the
-`Deploy` workflow manually. The workflow checks that the pinned images exist before
-updating the deploy branch. If a release run publishes only one image before failing,
-fix the failure and rerun it before deploying.
+[`portal/Chart.yaml`](portal/Chart.yaml) and the backend and web image references in
+[`values/finance.yaml`](values/finance.yaml) to the same release and their respective
+digests. The chart's `version` omits the leading `v`; `appVersion` includes it to match
+the image tags. Commit those changes and run the `Deploy` workflow manually. The
+workflow checks that the pinned images exist before updating the deploy branch. If a
+release run publishes only one image before failing, fix the failure and rerun it
+before deploying.
 
 ### Manual image builds
 
 ```bash
-docker build -t registry.example.com/portal/backend:0.1.0 backend/
-docker build -t registry.example.com/portal/web:0.1.0     frontend/
-docker push registry.example.com/portal/backend:0.1.0
-docker push registry.example.com/portal/web:0.1.0
+docker build -t registry.example.com/portal/backend:v0.1.1 backend/
+docker build -t registry.example.com/portal/web:v0.1.1     frontend/
+docker push registry.example.com/portal/backend:v0.1.1
+docker push registry.example.com/portal/web:v0.1.1
 ```
 
 The backend image runs as a non-root user and works with a read-only filesystem. It needs
@@ -158,9 +160,9 @@ kubeconfig** so none of your real clusters is touched.
 export KUBECONFIG=/tmp/portal-kind.kubeconfig        # every command below uses only this file
 kind create cluster --name portal-test --kubeconfig "$KUBECONFIG"
 
-docker build -t portal-backend:0.1.0 backend/ && docker build -t portal-web:0.1.0 frontend/
+docker build -t portal-backend:v0.1.1 backend/ && docker build -t portal-web:v0.1.1 frontend/
 docker pull clamav/clamav:1.4 && docker pull postgres:17      # kind can only load images that exist locally
-kind load docker-image portal-backend:0.1.0 portal-web:0.1.0 clamav/clamav:1.4 postgres:17 --name portal-test
+kind load docker-image portal-backend:v0.1.1 portal-web:v0.1.1 clamav/clamav:1.4 postgres:17 --name portal-test
 
 kubectl create namespace portal
 kubectl apply -n portal -f k8s/examples/postgres-dev.yaml       # throwaway database, no persistence
