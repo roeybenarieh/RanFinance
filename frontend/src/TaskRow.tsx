@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { api, messageFor } from "./api";
+import DeletePrompt from "./DeletePrompt";
 import { STATUS_LABELS, type Role, type Task, type TaskStatus } from "./types";
 
 interface TaskRowProps {
@@ -9,15 +10,17 @@ interface TaskRowProps {
   role: Role;
   onSaved: (task: Task) => void;
   onDeleted?: (taskId: string) => void;
+  fallbackFocus?: () => HTMLElement | null;
 }
 
-export default function TaskRow({ customerId, task, role, onSaved, onDeleted }: TaskRowProps) {
+export default function TaskRow({ customerId, task, role, onSaved, onDeleted, fallbackFocus }: TaskRowProps) {
   const [name, setName] = useState(task.name);
   const [schedule, setSchedule] = useState(task.schedule);
   const [status, setStatus] = useState<TaskStatus>(task.status);
   const [actions, setActions] = useState(task.actionsTaken ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const isAdmin = role === "ADMIN";
   const url = `/customers/${customerId}/task-table/tasks/${task.id}`;
 
@@ -38,18 +41,6 @@ export default function TaskRow({ customerId, task, role, onSaved, onDeleted }: 
     } catch (failure) {
       setError(messageFor(failure));
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove() {
-    setBusy(true);
-    setError("");
-    try {
-      await api(url, { method: "DELETE" });
-      onDeleted?.(task.id);
-    } catch (failure) {
-      setError(messageFor(failure));
       setBusy(false);
     }
   }
@@ -124,7 +115,7 @@ export default function TaskRow({ customerId, task, role, onSaved, onDeleted }: 
               type="button"
               className="danger small"
               disabled={busy}
-              onClick={() => void remove()}
+              onClick={() => setDeleting(true)}
               aria-label={`הסרת ${task.name}`}
             >
               הסרה
@@ -135,6 +126,20 @@ export default function TaskRow({ customerId, task, role, onSaved, onDeleted }: 
           <p className="error" role="alert">
             {error}
           </p>
+        )}
+        {deleting && (
+          <DeletePrompt
+            title="מחיקת משימה"
+            message={`למחוק את המשימה \u2068${task.name}\u2069? לא ניתן לבטל פעולה זו.`}
+            confirmLabel="מחיקת משימה"
+            path={url}
+            fallbackFocus={() => fallbackFocus?.() ?? null}
+            onCancel={() => setDeleting(false)}
+            onDeleted={() => {
+              setDeleting(false);
+              onDeleted?.(task.id);
+            }}
+          />
         )}
       </td>
     </tr>

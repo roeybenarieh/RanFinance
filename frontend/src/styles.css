@@ -730,6 +730,8 @@ td textarea {
 
 .dialog {
   width: min(100%, 28rem);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
   padding: 1.75rem;
   border: 1px solid var(--line);
   border-radius: 1.15rem;
@@ -739,6 +741,7 @@ td textarea {
 
 .dialog p:not(.error) {
   color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }
 
 @media (prefers-reduced-motion: no-preference) {

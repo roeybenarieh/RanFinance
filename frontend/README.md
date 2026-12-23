@@ -8,8 +8,10 @@ The self-hosted Assistant font and its Open Font License are in `public/fonts/`.
 
 - **Admin:** sign in, add customers (an invitation email is queued), request documents,
   download submitted files, build and publish a customer's task table, edit it later,
-  change the account email, reset the password. After adding a document request or
-  editing a published table, a popup asks whether to email the customer.
+  change the account email, reset the password, and delete customers, submitted files,
+  or individual tasks after confirmation. Deleting a customer also removes associated
+  live data. After adding a document request or editing a published table, a popup
+  asks whether to email the customer.
 - **Customer:** accept the emailed invitation and choose a password, upload and submit
   requested documents (PDF, XLSX, CSV, DOCX; up to 20 MB), replace files later, view
   the published task table, and update each task's status and actions taken.

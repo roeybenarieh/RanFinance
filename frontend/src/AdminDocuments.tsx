@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from "react";
 
 import { api, messageFor } from "./api";
+import DeletePrompt from "./DeletePrompt";
 import NotifyPrompt from "./NotifyPrompt";
-import type { DocumentRequest, Page } from "./types";
+import type { DocumentFile, DocumentRequest, Page } from "./types";
 import { useLoad } from "./useLoad";
 
 interface AdminDocumentsProps {
@@ -96,8 +97,10 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<DocumentFile | null>(null);
   const [askNotify, setAskNotify] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   async function addRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,7 +129,7 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
     <section className="panel" aria-labelledby="documents-heading">
       <div className="section-heading">
         <div>
-          <h2 id="documents-heading">מסמכים שהתבקשו</h2>
+          <h2 ref={heading} id="documents-heading" tabIndex={-1}>מסמכים שהתבקשו</h2>
           <p>בקשות, הנחיות וקבצים שהוגשו.</p>
         </div>
       </div>
@@ -159,6 +162,16 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
                       {" · "}הועלה בתאריך{" "}
                       <bdi dir="ltr">{new Date(file.uploadedAt).toLocaleDateString("he-IL")}</bdi>
                     </span>
+                    {file.submissionState === "SUBMITTED" && (
+                      <button
+                        type="button"
+                        className="danger small"
+                        aria-label={`מחיקת ${file.fileName}`}
+                        onClick={() => setDeleting(file)}
+                      >
+                        מחיקה
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -238,6 +251,21 @@ export default function AdminDocuments({ customerId, customerName }: AdminDocume
           onClose={(sent) => {
             setAskNotify(false);
             if (sent) setNotice("ההודעה נוספה לתור השליחה.");
+          }}
+        />
+      )}
+      {deleting && (
+        <DeletePrompt
+          title="מחיקת קובץ"
+          message={`למחוק את \u2068${deleting.fileName}\u2069? קובץ חלופי שממתין להגשה, אם קיים, יישאר כקובץ נפרד. לא ניתן לבטל פעולה זו.`}
+          confirmLabel="מחיקת קובץ"
+          path={`/customers/${customerId}/documents/${deleting.id}`}
+          fallbackFocus={() => heading.current}
+          onCancel={() => setDeleting(null)}
+          onDeleted={() => {
+            setNotice("הקובץ נמחק.");
+            setDeleting(null);
+            requests.reload();
           }}
         />
       )}

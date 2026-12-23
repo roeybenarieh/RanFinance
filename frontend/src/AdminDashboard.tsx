@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import AdminDocuments from "./AdminDocuments";
 import AdminTasks from "./AdminTasks";
+import DeletePrompt from "./DeletePrompt";
 import { api, messageFor } from "./api";
 import type { Customer, Page } from "./types";
 import { useLoad } from "./useLoad";
@@ -38,11 +39,21 @@ export default function AdminDashboard() {
     String(page),
   );
   const [selected, setSelected] = useState<Customer | null>(null);
+  const [deleting, setDeleting] = useState<Customer | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState<{ message: string; email: string } | null>(null);
+
+  useEffect(() => {
+    const pagination = customers.data?.pagination;
+    if (!customers.loading && pagination?.page === page) {
+      const last = Math.max(1, Math.ceil(pagination.totalItems / pagination.pageSize));
+      if (page > last) setPage(last);
+    }
+  }, [customers.data, customers.loading, page]);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -100,7 +111,7 @@ export default function AdminDashboard() {
         <section className="panel" aria-labelledby="customers-heading">
           <div className="section-heading">
             <div>
-              <h3 id="customers-heading">רשימת לקוחות</h3>
+              <h3 ref={heading} id="customers-heading" tabIndex={-1}>רשימת לקוחות</h3>
               <p>בחירת לקוח תפתח את התיק האישי שלו.</p>
             </div>
           </div>
@@ -156,6 +167,14 @@ export default function AdminDashboard() {
                               שליחת הזמנה נוספת
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="danger small"
+                            onClick={() => setDeleting(customer)}
+                            aria-label={`מחיקת ${customer.name}, ${customer.email}`}
+                          >
+                            מחיקה
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -218,6 +237,21 @@ export default function AdminDashboard() {
           </form>
         </section>
       </div>
+      {deleting && (
+        <DeletePrompt
+          title="מחיקת לקוח"
+          message={`למחוק לצמיתות את \u2068${deleting.name}\u2069 (\u2068${deleting.email}\u2069) ואת הנתונים הפעילים המשויכים, כולל מסמכים ומשימות? לא ניתן לבטל פעולה זו.`}
+          confirmLabel="מחיקת לקוח"
+          path={`/customers/${deleting.id}`}
+          fallbackFocus={() => heading.current}
+          onCancel={() => setDeleting(null)}
+          onDeleted={() => {
+            setNotice({ message: "הלקוח או הלקוחה נמחקו:", email: deleting.email });
+            setDeleting(null);
+            customers.reload();
+          }}
+        />
+      )}
     </div>
   );
 }

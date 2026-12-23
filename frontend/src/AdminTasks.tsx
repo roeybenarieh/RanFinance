@@ -123,6 +123,7 @@ export default function AdminTasks({ customerId, customerName }: AdminTasksProps
                   customerId={customerId}
                   task={task}
                   role="ADMIN"
+                  fallbackFocus={() => heading.current}
                   onSaved={() => {
                     table.reload();
                     if (published) setAskNotify(true);

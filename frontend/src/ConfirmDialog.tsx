@@ -7,26 +7,36 @@ interface ConfirmDialogProps {
   cancelLabel: string;
   busy: boolean;
   error: string;
+  destructive?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   onReturnFocus?: () => void;
+  returnFocusTo?: () => HTMLElement | null;
 }
 
 export default function ConfirmDialog(props: ConfirmDialogProps) {
   const dialog = useRef<HTMLDivElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const previous = document.activeElement;
-    confirm.current?.focus();
+    (props.destructive ? cancel : confirm).current?.focus();
     return () => {
-      if (previous instanceof HTMLElement && previous !== document.body && previous.isConnected) {
+      const target = props.returnFocusTo?.();
+      if (target) {
+        target.focus();
+      } else if (previous instanceof HTMLElement && previous !== document.body && previous.isConnected) {
         previous.focus();
       } else {
         props.onReturnFocus?.();
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (props.busy) dialog.current?.focus();
+  }, [props.busy]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape" && !props.busy) {
@@ -37,10 +47,13 @@ export default function ConfirmDialog(props: ConfirmDialogProps) {
       );
       const first = controls[0];
       const last = controls[controls.length - 1];
-      if (first && last && event.shiftKey && document.activeElement === first) {
+      if (!first || !last) {
+        event.preventDefault();
+        dialog.current.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
-      } else if (first && last && !event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
         first.focus();
       }
@@ -54,8 +67,10 @@ export default function ConfirmDialog(props: ConfirmDialogProps) {
         className="dialog"
         role="alertdialog"
         aria-modal="true"
+        aria-busy={props.busy}
         aria-labelledby="dialog-title"
         aria-describedby="dialog-message"
+        tabIndex={-1}
         onKeyDown={onKeyDown}
       >
         <h2 id="dialog-title">{props.title}</h2>
@@ -69,13 +84,14 @@ export default function ConfirmDialog(props: ConfirmDialogProps) {
           <button
             ref={confirm}
             type="button"
-            className="primary"
+            className={props.destructive ? "danger" : "primary"}
             disabled={props.busy}
             onClick={props.onConfirm}
           >
-            {props.busy ? "שולחים…" : props.confirmLabel}
+            {props.busy ? (props.destructive ? "מוחקים…" : "שולחים…") : props.confirmLabel}
           </button>
           <button
+            ref={cancel}
             type="button"
             className="secondary"
             disabled={props.busy}
